@@ -1,0 +1,6 @@
+{
+  "api": "https://ad-namebuilder-api.victoria-song.workers.dev",
+  "token": "",
+  "enabled": true,
+  "refreshMs": 60000
+}
