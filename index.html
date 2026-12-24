@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ad Namebuilder</title>
+  <style>
+:root{--primary:#4F46E5;--primary-light:#EEF2FF;--primary-hover:#4338CA;--success:#10B981;--danger:#EF4444;--danger-light:#FEF2F2;--border:#E5E7EB;--text:#111827;--muted:#6B7280;--bg:#F3F4F6;--card:#FFF;--shadow:0 1px 3px rgba(0,0,0,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+.header{background:var(--primary);padding:20px 28px 16px;display:flex;flex-direction:column;gap:12px}
+.header-top{display:flex;align-items:center;justify-content:space-between}
+.header-brand{display:flex;align-items:center;gap:14px}
+.header-icon{font-size:28px;line-height:1}
+.header-title{font-size:22px;font-weight:800;color:#fff;letter-spacing:-0.02em}
+.header-sub{font-size:12px;color:rgba(255,255,255,.8);margin-top:2px;font-family:monospace}
+
+.header-controls{display:flex;align-items:center;gap:10px}
+.btn-admin-toggle{background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.4);padding:6px 14px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;transition:all .2s;display:flex;align-items:center;gap:6px}
+.btn-admin-toggle:hover{background:rgba(255,255,255,0.35)}
+.btn-admin-toggle.unlocked{background:var(--success);border-color:var(--success)}
+
+.datasource-bar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;font-size:12px;background:rgba(255,255,255,0.15);color:#fff;backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,0.2)}
+.datasource-bar .ds-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.datasource-bar.ok .ds-dot{background:#10B981}
+.datasource-bar.error .ds-dot{background:#EF4444}
+.datasource-bar.loading .ds-dot{background:#F59E0B;animation:pulse-dot 1s infinite}
+.datasource-bar .ds-msg{flex:1;font-weight:500}
+.datasource-bar .ds-refresh{cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;background:rgba(255,255,255,0.2);padding:3px 8px;border-radius:4px;transition:all .15s}
+.datasource-bar .ds-refresh:hover{background:rgba(255,255,255,0.35)}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
+
+.layout{display:grid;grid-template-columns:1fr 400px;gap:20px;max-width:1240px;margin:24px auto;padding:0 20px 40px;align-items:start}
+@media(max-width:960px){.layout{grid-template-columns:1fr}}
+
+.tab-container {display:flex;background:#E5E7EB;padding:4px;border-radius:12px;margin-bottom:16px;gap:4px;overflow-x:auto}
+.tab-btn {flex:1;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:700;color:var(--muted);border:none;background:transparent;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+.tab-btn:hover {color:var(--text);background:rgba(255,255,255,.5)}
+.tab-btn.active {background:var(--card);color:var(--primary);box-shadow:0 2px 4px rgba(0,0,0,.04)}
+
+.tab-panel {display:none}
+.tab-panel.active {display:block}
+
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:22px;box-shadow:var(--shadow)}
+.card-header{display:flex;align-items:center;gap:10px;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.card-icon{width:32px;height:32px;border-radius:8px;background:var(--primary-light);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.card-title{font-size:15px;font-weight:700}
+.card-desc{font-size:12px;color:var(--muted);margin-top:1px}
+.fields-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:600px){.fields-grid{grid-template-columns:1fr}}
+.field-full{grid-column:1/-1}
+.field-compact{display:contents}
+.field-compact .field{grid-column:span 1}
+@media(max-width:600px){.field-compact .field{grid-column:1/-1}}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.field-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;justify-content:space-between;gap:5px}
+.field-label-left{display:flex;align-items:center;gap:5px}
+.field-label .req{color:var(--danger);font-size:14px;line-height:1}
+
+.admin-only {display:none !important}
+body.is-admin .admin-only {display:inline-flex !important}
+body.is-admin div.admin-only {display:block !important}
+
+.btn-add-enum{background:var(--primary-light);color:var(--primary);border:1px solid var(--border);padding:1px 7px;border-radius:5px;cursor:pointer;font-weight:700;font-size:12px;transition:all .15s}
+.btn-add-enum:hover{background:var(--primary);color:#fff}
+
+.tag-wrap{display:flex;flex-wrap:wrap;gap:7px;padding:10px;border:1.5px solid var(--border);border-radius:10px;min-height:44px;cursor:default;transition:border-color .15s}
+.tag{display:inline-flex;align-items:center;padding:4px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;transition:all .12s;color:var(--muted);background:var(--bg);user-select:none;white-space:nowrap}
+.tag:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+.tag.active{border-color:var(--primary);background:var(--primary);color:#fff;font-weight:600}
+.tag.disabled{opacity:.35;pointer-events:none;cursor:not-allowed}
+.select-wrap{position:relative}
+.select-search, .custom-input{width:100%;padding:9px 36px 9px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;color:var(--text);background:var(--card);transition:border-color .15s,box-shadow .15s;cursor:pointer}
+.custom-input{padding-right:12px;cursor:text}
+.select-search::placeholder, .custom-input::placeholder{color:#9CA3AF;font-size:13px}
+.select-search:focus, .custom-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(79,70,229,.1)}
+.select-search.has-value{color:var(--primary);font-weight:600}
+.select-arrow{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted);font-size:12px}
+.dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card);border:1.5px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.08);max-height:240px;overflow-y:auto;z-index:100;display:none}
+.dropdown.open{display:block}
+.dropdown-item{padding:9px 14px;font-size:13px;cursor:pointer;transition:background .1s;color:var(--text);border-bottom:1px dashed var(--bg)}
+.dropdown-item-title{font-weight:700;color:var(--text);margin-bottom:2px}
+.dropdown-item-note{font-size:11px;color:var(--muted);font-style:italic}
+.dropdown-item:hover{background:var(--primary-light)}
+.dropdown-item:hover .dropdown-item-title{color:var(--primary)}
+.dropdown-item.selected{background:var(--primary-light)}
+.dropdown-item.selected .dropdown-item-title{color:var(--primary)}
+.custom-input.ok{border-color:var(--success);background:#F0FDF4}
+.custom-rules{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5;background:#F9FAFB;padding:8px 12px;border-radius:8px;border:1px dashed var(--border)}
+.custom-help{margin-top:12px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.custom-help-header{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;background:#F3F4F6;font-size:12px;font-weight:600;color:var(--muted)}
+.custom-help-body{display:block;padding:12px 14px 14px}
+.help-group{margin-bottom:12px}
+.help-group:last-child{margin-bottom:0}
+.help-group-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--primary);margin-bottom:7px}
+.help-tags{display:flex;flex-wrap:wrap;gap:6px}
+.help-tag{padding:4px 10px;border:1px solid var(--border);border-radius:6px;font-size:11px;font-weight:500;cursor:pointer;transition:all .12s;color:var(--text);background:#fff}
+.help-tag:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+.result-sticky{position:sticky;top:20px}
+.result-dark{background:#18181B;border-radius:12px;padding:16px;margin-bottom:12px}
+.result-dark-label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#71717A;margin-bottom:6px;font-weight:600}
+.result-name-display{font-size:13px;font-weight:700;color:#F4F4F5;word-break:break-all;line-height:1.5;min-height:24px}
+.seg-empty{color:#52525B;font-style:italic;font-size:12px;font-weight:400}
+.result-box-group{border-bottom:1px solid #27272A;padding-bottom:10px;margin-bottom:10px}
+.result-box-group:last-child{border-bottom:none;padding-bottom:0;margin-bottom:0}
+.result-len{font-size:10px;color:#52525B;text-align:right;margin-top:2px}
+.btn-primary{width:100%;padding:10px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;border:none;background:var(--primary);color:#fff;transition:background .15s;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn-primary:hover{background:var(--primary-hover)}
+.btn-primary.copied{background:var(--success)}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.btn-secondary{padding:9px 10px;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;border:1.5px solid var(--border);background:var(--card);color:var(--text);transition:all .15s;display:flex;align-items:center;justify-content:center;gap:5px}
+.btn-secondary:hover {border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+.validation-warning{background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px 14px;margin-top:12px;font-size:12px;color:#991B1B;display:none}
+.validation-warning.show{display:block;font-weight:500}
+.history-scroller{max-height:350px;overflow-y:auto}
+.history-row{display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:8px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s}
+.history-row:hover{background:var(--primary-light)}
+.history-type-badge{display:inline-block;font-size:9px;font-weight:700;padding:1px 4px;border-radius:4px;text-transform:uppercase;margin-bottom:2px}
+.badge-c{background:#E0E7FF;color:#4338CA}
+.badge-g{background:#D1FAE5;color:#065F46}
+.badge-a{background:#FEF3C7;color:#92400E}
+.history-name{font-size:11px;font-weight:600;word-break:break-all;color:var(--text);margin-bottom:2px}
+.history-subnames-box {font-size:10px;color:var(--muted);background:#F9FAFB;padding:4px 8px;border-radius:6px;border:1px solid var(--border);margin-top:2px}
+.history-meta{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--muted);margin-top:4px}
+.history-actions{display:flex;align-items:center;gap:8px}
+.mini-btn{font-size:9px;font-weight:700;padding:2px 7px;border:1px solid var(--border);border-radius:4px;background:#fff;color:var(--primary);cursor:pointer;font-family:inherit;line-height:1.4;transition:background .1s,border-color .1s}
+.mini-btn:hover{background:var(--primary-light);border-color:var(--primary)}
+.skeleton{background:linear-gradient(90deg,#f0f0f0 25%,#e0e0e0 50%,#f0f0f0 75%);background-size:200% 100%;animation:skeleton-shimmer 1.5s infinite;border-radius:8px}
+@keyframes skeleton-shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+.tab-footer-row {display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+
+.pm-add-box{display:grid;grid-template-columns:180px 1fr auto;gap:10px;margin-bottom:20px;align-items:center;background:var(--bg);padding:12px;border-radius:10px;border:1px solid var(--border)}
+.pm-type-group{margin-bottom:16px;border:1px solid var(--border);border-radius:10px;padding:12px;background:#fff}
+.pm-type-title{font-size:13px;font-weight:700;color:var(--primary);margin-bottom:8px;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+.pm-tag-list{display:flex;flex-wrap:wrap;gap:6px}
+.pm-item-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:500;color:var(--text)}
+.pm-item-del{color:var(--danger);cursor:pointer;font-weight:700;font-size:12px;padding:0 2px}
+.pm-item-del:hover{color:#b91c1c}
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="header-brand">
+      <div class="header-icon">📋</div>
+      <div>
+        <div class="header-title">Ad Namebuilder</div>
+        <div class="header-sub">v1.6 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]</div>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <button class="btn-admin-toggle admin-only" onclick="openGitHubSettings()">⚙️ GitHub Config</button>
+      <button class="btn-admin-toggle" id="btn-admin-toggle" onclick="toggleAdminLock()">
+        <span id="admin-icon">🔒</span> <span id="admin-label">Admin Locked</span>
+      </button>
+    </div>
+  </div>
+  
+  <div id="datasource-status" class="datasource-bar loading">
+    <span class="ds-dot"></span>
+    <span class="ds-msg">Loading configuration files...</span>
+    <span class="ds-refresh" onclick="loadData()">[REFRESH]</span>
+  </div>
+</div>
+
+<div class="layout">
+  <div>
+    <div class="tab-container">
+      <button class="tab-btn active" id="tab-c" onclick="switchTab('campaign')">🚀 Ad Campaign</button>
+      <button class="tab-btn" id="tab-g" onclick="switchTab('adgroup')">📦 Ad Group</button>
+      <button class="tab-btn" id="tab-a" onclick="switchTab('ad')">🖼️ Ad</button>
+      <button class="tab-btn" id="tab-p" onclick="switchTab('product')">🛠️ Product Map Manager</button>
+      <button class="tab-btn" id="tab-aud" onclick="switchTab('audience')">👥 Audience Manager</button>
+    </div>
+
+    <!-- Panel 1: Campaign -->
+    <div class="tab-panel active" id="panel-campaign">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">🚀</div>
+          <div>
+            <div class="card-title">Ad Campaign Configurations</div>
+            <div class="card-desc">Independent workspace. Generates ONLY campaign string segments.</div>
+          </div>
+        </div>
+
+        <div id="fields-container-campaign">
+          <div style="padding:40px 0;text-align:center">
+            <div class="skeleton" style="height:40px;width:100%;margin-bottom:16px"></div>
+            <div class="skeleton" style="height:40px;width:48%;display:inline-block;margin-right:2%"></div>
+            <div class="skeleton" style="height:40px;width:48%;display:inline-block"></div>
+          </div>
+        </div>
+        
+        <div class="tab-footer-row">
+          <button class="btn-primary" onclick="storeLayer('campaign')" style="width:auto;padding:10px 24px;background:var(--success)">💾 Save Ad Campaign</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 2: AdGroup -->
+    <div class="tab-panel" id="panel-adgroup">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">📦</div>
+          <div>
+            <div class="card-title">Ad Group Configurations</div>
+            <div class="card-desc">Generates standalone Ad Group names (Audience to Time Window). No campaign prefix.</div>
+          </div>
+        </div>
+        
+        <div id="fields-container-adgroup"></div>
+        
+        <div class="tab-footer-row">
+          <button class="btn-primary" onclick="storeLayer('adgroup')" style="width:auto;padding:10px 24px;background:var(--success)">💾 Save Ad Group</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 3: Ad -->
+    <div class="tab-panel" id="panel-ad">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">🖼️</div>
+          <div>
+            <div class="card-title">Ad Configurations</div>
+            <div class="card-desc">Generates standalone Ad Creative names (12-Field Precision Schema).</div>
+          </div>
+        </div>
+        
+        <div id="fields-container-ad"></div>
+        
+        <div class="tab-footer-row" style="justify-content:space-between; align-items:center;">
+          <button class="btn-secondary" onclick="exportCustomJson()">📥 Export Custom JSON</button>
+          <button class="btn-primary" onclick="storeLayer('ad')" style="width:auto;padding:10px 24px;background:var(--success)">💾 Save Ad Name</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 4: Product Map Manager -->
+    <div class="tab-panel" id="panel-product">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">🛠️</div>
+          <div>
+            <div class="card-title">Product Code & Collections Manager</div>
+            <div class="card-desc">View, add, or delete product codes and landing page collections dynamically.</div>
+          </div>
+        </div>
+
+        <div class="pm-add-box admin-only">
+          <select id="pm-add-type" class="custom-input" style="padding:7px 10px; cursor:pointer;">
+            <option value="collections">collections (Landing Page)</option>
+            <option value="poe">poe (hardware)</option>
+            <option value="wifi">wifi (hardware)</option>
+            <option value="battery wifi">battery wifi (hardware)</option>
+            <option value="battery 4g">battery 4g (hardware)</option>
+            <option value="doorbell">doorbell (hardware)</option>
+            <option value="nvr">nvr (hardware)</option>
+          </select>
+          <input type="text" id="pm-add-code" class="custom-input" placeholder="Enter new item (e.g., store solar page / rlc-999a)..." />
+          <button class="btn-primary" onclick="addNewProductCode()" style="width:auto; padding:8px 16px;">+ Add Item</button>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <input type="text" id="pm-search-filter" class="custom-input" placeholder="🔍 Search collections or product models..." oninput="renderProductManagerUI()" />
+        </div>
+
+        <div id="pm-list-container"></div>
+
+        <div class="tab-footer-row" style="justify-content:space-between; align-items:center;">
+          <span style="font-size:12px; color:var(--muted)">Changes sync directly to GitHub repository if configured.</span>
+          <button class="btn-primary admin-only" onclick="exportProductCodeMapJson()" style="width:auto;padding:10px 24px;background:var(--primary)">📥 Export product-code-map.json</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 5: Audience Manager -->
+    <div class="tab-panel" id="panel-audience">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon">👥</div>
+          <div>
+            <div class="card-title">Audience Category Manager</div>
+            <div class="card-desc">Manage Audience Tags for Categories: scene, int, id. (Admin Permission Required)</div>
+          </div>
+        </div>
+
+        <div class="pm-add-box admin-only">
+          <select id="aud-add-category" class="custom-input" style="padding:7px 10px; cursor:pointer;">
+            <option value="scene">scene (scene tags)</option>
+            <option value="int">int (interest tags)</option>
+            <option value="id">id (identity tags)</option>
+          </select>
+          <input type="text" id="aud-add-tag" class="custom-input" placeholder="Enter new audience tag value (e.g., smart-home)..." />
+          <button class="btn-primary" onclick="addNewAudienceTag()" style="width:auto; padding:8px 16px;">+ Add Tag</button>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <input type="text" id="aud-search-filter" class="custom-input" placeholder="🔍 Search audience tags across categories..." oninput="renderAudienceManagerUI()" />
+        </div>
+
+        <div id="aud-list-container"></div>
+
+        <div class="tab-footer-row" style="justify-content:space-between; align-items:center;">
+          <span style="font-size:12px; color:var(--muted)">Manages Audience Tag Map for scene, int & id.</span>
+          <button class="btn-primary admin-only" onclick="exportDataJsonWithAudience()" style="width:auto;padding:10px 24px;background:var(--primary)">📥 Export data.json</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:12px">
+      <button class="btn-secondary" onclick="resetAll()">🔁 Reset All Fields</button>
+    </div>
+  </div>
+
+  <div class="result-sticky">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">⭐</div>
+        <div>
+          <div class="card-title">Live Preview Panel</div>
+          <div class="card-desc">Isolated levels. Form items are decoupled, generating clean code segments.</div>
+        </div>
+      </div>
+      
+      <div class="result-dark">
+        <div class="result-box-group">
+          <div class="result-dark-label">1. Ad Campaign Name</div>
+          <div class="result-name-display" id="preview-campaign"><span class="seg-empty">Incomplete...</span></div>
+          <button class="btn-primary" id="btn-copy-c" onclick="copyText('campaign')" style="margin-top:6px;padding:6px;font-size:11px;">📋 Copy Ad Campaign</button>
+        </div>
+        
+        <div class="result-box-group">
+          <div class="result-dark-label">2. Ad Group Name</div>
+          <div class="result-name-display" id="preview-adgroup"><span class="seg-empty">Incomplete...</span></div>
+          <button class="btn-primary" id="btn-copy-g" onclick="copyText('adgroup')" style="margin-top:6px;padding:6px;font-size:11px;">📋 Copy Ad Group</button>
+        </div>
+        
+        <div class="result-box-group">
+          <div class="result-dark-label">3. Ad Name</div>
+          <div class="result-name-display" id="preview-ad"><span class="seg-empty">Incomplete...</span></div>
+          <button class="btn-primary" id="btn-copy-a" onclick="copyText('ad')" style="margin-top:6px;padding:6px;font-size:11px;">📋 Copy Ad Name</button>
+        </div>
+        
+        <div id="validation-warning" class="validation-warning" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="btn-row" style="border-top:1px solid var(--border);padding-top:10px;">
+        <button class="btn-secondary" onclick="exportTXT()">📄 Export TXT</button>
+        <button class="btn-secondary" onclick="exportCSV()">📊 Export CSV</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-header" style="margin-bottom:14px;padding-bottom:12px;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="card-icon">📰</div>
+          <div class="card-title">Stored Database Logs</div>
+        </div>
+        <span style="font-size:12px;color:var(--muted);cursor:pointer" onclick="clearHistory()">Clear</span>
+      </div>
+      <div class="history-scroller" id="history-scroller">
+        <div class="empty-hint">No database records...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 🔑 管理员密码定义
+const ADMIN_PASSWORD = 'admin123';
+let isAdminUnlocked = false;
+
+const DATA_URL = './data.json';
+const MAP_URL = './product-code-map.json';
+const CUSTOM_JSON_URL = './custom-options.json';
+
+const STORAGE_KEY = 'ad_namebuilder_permanent_history';
+const LOCAL_CUSTOM_KEY = 'ad_namebuilder_user_extensions_v1';
+const LOCAL_PRODUCT_MAP_KEY = 'ad_namebuilder_product_map_v1';
+const GITHUB_CONFIG_KEY = 'ad_namebuilder_github_config_v1';
+
+const CAMPAIGN_WHITELIST = ['market', 'product-type', 'product-code', 'media-funnel', 'ad-product', 'bidding-goal', 'url', 'custom'];
+const ADGROUP_WHITELIST = ['audience-category', 'audience-tag', 'data-source', 'data-source-detail', 'data-window', 'ag-custom'];
+
+const AD_WHITELIST = [
+  'landing-page', 'creative-product-type', 'creative-product',
+  'creative-type', 'creative-source', 'creative-source-type',
+  'creative-channel', 'creative-discount', 'creative-size',
+  'ksp', 'project', 'ad-custom'
+];
+
+const ALLOW_NEW_ENUM_FIELDS = ['creative-channel', 'ksp', 'project'];
+const ADMIN_ONLY_ADD_ENUM_FIELDS = ['landing-page'];
+const NO_NOTE_FIELDS = ['creative-channel', 'ksp'];
+
+const FIELD_TYPES = {
+  "market": "dropdown", "product-type": "dropdown", "product-code": "dropdown",
+  "media-funnel": "tag", "ad-product": "tag", "bidding-goal": "tag", "url": "tag", "custom": "custom",
+  "audience-category": "dropdown", "audience-tag": "dropdown", "data-source": "dropdown", 
+  "data-source-detail": "dropdown", "data-window": "dropdown", "ag-custom": "custom",
+  
+  "landing-page": "dropdown", "creative-product-type": "dropdown", "creative-product": "dropdown",
+  "creative-type": "dropdown", "creative-source": "dropdown", "creative-source-type": "dropdown",
+  "creative-channel": "dropdown", "creative-discount": "dropdown", "creative-size": "dropdown",
+  "ksp": "dropdown", "project": "dropdown", "ad-custom": "custom"
+};
+
+let FIELD_LABELS = {
+  "audience-category": "Audience Category", "audience-tag": "Audience Tag",
+  "data-source": "Data Source", "data-source-detail": "Data Source Detail",
+  "data-window": "Data Window", "ag-custom": "Custom",
+  
+  "landing-page": "Landing Page", "creative-product-type": "Creative Product Type",
+  "creative-product": "Creative Product", "creative-type": "Creative Type",
+  "creative-source": "Creative Source", "creative-source-type": "Creative Source Type",
+  "creative-channel": "Creative Channel", "creative-discount": "Creative Discount",
+  "creative-size": "Creative Size", "ksp": "KSP", "project": "Project", "ad-custom": "Custom"
+};
+
+let rawDataJson = {};
+let userCustomOptions = {}; 
+let OPTIONS = {};
+let PRODUCT_RELATION_MAP = {}; 
+let DATA_READY = false;
+const sel = {};
+let copyHistory = [];
+
+const FUNNEL_GOAL_MAP = {'awareness':['impression','reach'],'consideration':['click','view','pageview','signup','atc','checkout','engagement','dpv','follow'],'conversion':['sales']};
+
+// 🤖 智能 AI 标签与 Note 自动生成引擎
+function generateSmartLabel(fieldKey, value) {
+  const val = value.trim().toLowerCase().replace(/[-_]/g, ' ');
+  if (fieldKey === 'scene') return `${val} scene`;
+  if (fieldKey === 'int') return `${val} interests`;
+  if (fieldKey === 'id') return `${val} identity`;
+  return `${val} targeting`;
+}
+
+function generateSmartNote(fieldKey, value) {
+  const val = value.trim().toLowerCase();
+  
+  if (fieldKey === 'project') {
+    let year = val.match(/\d+/)?.[0] || '2026';
+    let topic = val.replace(/\d+/, '').replace(/[-_]/g, ' ');
+    topic = topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : 'Marketing';
+    return `${year} ${topic} Campaign: Promotional marketing push targeting seasonal security camera sales events.`;
+  }
+  
+  if (fieldKey === 'landing-page' || fieldKey === 'collections') {
+    return `Dedicated landing catalog page filtering security cameras for ${val} solutions.`;
+  }
+  
+  if (fieldKey === 'scene' || fieldKey === 'int' || fieldKey === 'id') {
+    return `Contextual audience taxonomy mapping ${val} behaviors, affinity, and user preferences.`;
+  }
+
+  return `Custom ${fieldKey} taxonomy tag for ${val}.`;
+}
+
+/* ===== 🚀 GITHUB API DIRECT COMMIT MODULE ===== */
+function openGitHubSettings() {
+  if (!isAdminUnlocked) return;
+  const currentConfig = getGitHubConfig();
+  
+  const owner = prompt('GitHub Owner / Username:', currentConfig.owner || '');
+  if (owner === null) return;
+  const repo = prompt('GitHub Repository Name:', currentConfig.repo || '');
+  if (repo === null) return;
+  const branch = prompt('Branch (e.g. main or master):', currentConfig.branch || 'main');
+  if (branch === null) return;
+  const token = prompt('GitHub Personal Access Token (PAT ghp_xxx):', currentConfig.token || '');
+  if (token === null) return;
+
+  const config = { owner: owner.trim(), repo: repo.trim(), branch: branch.trim(), token: token.trim() };
+  localStorage.setItem(GITHUB_CONFIG_KEY, JSON.stringify(config));
+  alert('GitHub Sync Settings Saved Successfully!');
+}
+
+function getGitHubConfig() {
+  try {
+    return JSON.parse(localStorage.getItem(GITHUB_CONFIG_KEY)) || {};
+  } catch(e) { return {}; }
+}
+
+async function commitFileToGitHub(path, contentObj, commitMessage) {
+  const cfg = getGitHubConfig();
+  if (!cfg.owner || !cfg.repo || !cfg.token) {
+    console.log('GitHub API not configured. Skipped remote commit.');
+    showDatasourceStatus('error', `⚠ ${path} NOT pushed: GitHub config incomplete (owner / repo / token). This change exists in your browser only!`);
+    return false;
+  }
+
+  showDatasourceStatus('loading', `Syncing ${path} with GitHub...`);
+
+  try {
+    const apiBase = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
+    const headers = {
+      'Authorization': `Bearer ${cfg.token}`,
+      'Accept': 'application/vnd.github.v3+json',
+      'Content-Type': 'application/json'
+    };
+
+    let sha = '';
+    const getResp = await fetch(`${apiBase}?ref=${cfg.branch || 'main'}&t=${Date.now()}`, { headers, cache: "no-store" });
+    if (getResp.ok) {
+      const fileData = await getResp.json();
+      sha = fileData.sha;
+    }
+
+    const jsonStr = JSON.stringify(contentObj, null, 2);
+    const contentEncoded = btoa(unescape(encodeURIComponent(jsonStr)));
+
+    const bodyData = {
+      message: commitMessage || `Update ${path} via Ad Namebuilder Hub`,
+      content: contentEncoded,
+      branch: cfg.branch || 'main'
+    };
+    if (sha) bodyData.sha = sha;
+
+    const putResp = await fetch(apiBase, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(bodyData)
+    });
+
+    if (putResp.ok) {
+      showDatasourceStatus('ok', `🚀 Pushed ${path} to GitHub. GitHub Pages needs ~30-60s to serve it (local view already updated).`);
+      return true;
+    } else {
+      const errErr = await putResp.json();
+      showDatasourceStatus('error', `GitHub Push Failed: ${errErr.message}`);
+      return false;
+    }
+  } catch (e) {
+    console.error('GitHub API error', e);
+    showDatasourceStatus('error', 'GitHub API network connection error.');
+    return false;
+  }
+}
+
+function toggleAdminLock() {
+  if (isAdminUnlocked) {
+    isAdminUnlocked = false;
+    document.body.classList.remove('is-admin');
+    document.getElementById('admin-icon').innerText = '🔒';
+    document.getElementById('admin-label').innerText = 'Admin Locked';
+    document.getElementById('btn-admin-toggle').classList.remove('unlocked');
+    renderProductManagerUI();
+    renderAudienceManagerUI();
+  } else {
+    const pwd = prompt('Enter Admin Password:');
+    if (pwd === ADMIN_PASSWORD) {
+      isAdminUnlocked = true;
+      document.body.classList.add('is-admin');
+      document.getElementById('admin-icon').innerText = '🔓';
+      document.getElementById('admin-label').innerText = 'Admin Unlocked';
+      document.getElementById('btn-admin-toggle').classList.add('unlocked');
+      renderProductManagerUI();
+      renderAudienceManagerUI();
+      alert('Admin permissions unlocked!');
+    } else if (pwd !== null) {
+      alert('Incorrect Password!');
+    }
+  }
+}
+
+function switchTab(layer) {
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+  
+  let tabId = 'tab-c';
+  if(layer === 'adgroup') tabId = 'tab-g';
+  else if(layer === 'ad') tabId = 'tab-a';
+  else if(layer === 'product') tabId = 'tab-p';
+  else if(layer === 'audience') tabId = 'tab-aud';
+
+  document.getElementById(tabId).classList.add('active');
+  document.getElementById('panel-' + layer).classList.add('active');
+
+  if(layer === 'product') renderProductManagerUI();
+  if(layer === 'audience') renderAudienceManagerUI();
+}
+
+function initHistoryFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) { copyHistory = JSON.parse(raw); }
+  } catch(e) { console.warn('History storage cache skipped', e); }
+}
+
+function cleanKey(str) {
+  return str.toLowerCase().replace(/ \/ /g, '-').replace(/ /g, '-');
+}
+
+/* ===== AUDIENCE LOCAL OVERLAY (v1.2) =====
+   管理员在 Audience 面板的增删，会立即写一份本地快照。
+   原因：改动是通过 GitHub API 提交 data.json 的，而 GitHub Pages 需要 30-60 秒重建，
+   这期间刷新页面拿到的还是旧 data.json，看起来就像"没保存成功"。
+   有了本地快照后：远端没追上时以本地为准（你永远看到自己的改动）；
+   远端一旦追上，自动切回远端为准并清掉快照。 */
+const LOCAL_AUDIENCE_KEY = 'ad_namebuilder_audience_overlay_v1';
+let AUDIENCE_OVERLAY_ACTIVE = false;
+
+function stableStringify(v) {
+  if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+
+function saveAudienceOverlay() {
+  try {
+    localStorage.setItem(LOCAL_AUDIENCE_KEY, JSON.stringify({
+      savedAt: new Date().toISOString(),
+      map: OPTIONS['audience-tag-map'] || {}
+    }));
+  } catch(e) {}
+}
+
+function clearAudienceOverlay() {
+  try { localStorage.removeItem(LOCAL_AUDIENCE_KEY); } catch(e) {}
+}
+
+function applyAudienceOverlay() {
+  AUDIENCE_OVERLAY_ACTIVE = false;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(LOCAL_AUDIENCE_KEY) || 'null'); } catch(e) {}
+  if (!saved || !saved.map) return;
+  if (stableStringify(OPTIONS['audience-tag-map'] || {}) === stableStringify(saved.map)) {
+    clearAudienceOverlay();
+    return;
+  }
+  OPTIONS['audience-tag-map'] = saved.map;
+  AUDIENCE_OVERLAY_ACTIVE = true;
+  const t = saved.savedAt ? new Date(saved.savedAt).toLocaleString() : 'unknown';
+  showDatasourceStatus('loading', `Showing LOCAL version: remote data.json has not caught up yet (saved ${t}). If this persists after ~2 min, the GitHub push failed - check GitHub Config.`);
+}
+
+async function loadData() {
+  showDatasourceStatus('loading', 'Loading data.json, custom-options.json & product-code-map.json...');
+  initHistoryFromStorage();
+  try {
+    const [dataResp, mapResp, customResp] = await Promise.all([
+      fetch(DATA_URL + '?t=' + Date.now(), { cache: "no-store" }),
+      fetch(MAP_URL + '?t=' + Date.now(), { cache: "no-store" }),
+      fetch(CUSTOM_JSON_URL + '?t=' + Date.now(), { cache: "no-store" }).catch(() => ({ ok: false }))
+    ]);
+
+    if (!dataResp.ok || !mapResp.ok) throw new Error('Network file lookup error');
+
+    const lastModifiedHeader = mapResp.headers.get('Last-Modified');
+    if (lastModifiedHeader) {
+      const d = new Date(lastModifiedHeader);
+      document.getElementById('map-last-modified').innerText = d.toLocaleString();
+    } else {
+      document.getElementById('map-last-modified').innerText = 'Synced ' + new Date().toLocaleTimeString();
+    }
+
+    rawDataJson = await dataResp.json();
+    PRODUCT_RELATION_MAP = await mapResp.json();
+
+    // v1.6: remote product-code-map.json is ALWAYS authoritative (fixes "new products
+    // invisible on other computers"). localStorage is kept fresh purely as an offline
+    // fallback, and is only consumed when the network fetch fails (see catch block).
+    try { localStorage.setItem(LOCAL_PRODUCT_MAP_KEY, JSON.stringify(PRODUCT_RELATION_MAP)); } catch(e){}
+
+    if (customResp.ok) {
+      try { userCustomOptions = await customResp.json(); } catch(e){}
+    }
+
+    OPTIONS = {};
+    
+    if(rawDataJson["Ad-Campaign"]) {
+      for(const [col, vals] of Object.entries(rawDataJson["Ad-Campaign"])) {
+        const k = cleanKey(col); FIELD_LABELS[k] = col; OPTIONS[k] = (k === 'product-code') ? [] : vals;
+      }
+    }
+    if(rawDataJson["Ad-Group"]) {
+      for(const [col, vals] of Object.entries(rawDataJson["Ad-Group"])) {
+        const k = cleanKey(col);
+        if(k === 'audience-tag-map' || k === 'data-source-map') { OPTIONS[k] = vals; }
+        else if(k === 'custom') { FIELD_LABELS['ag-custom'] = "Custom"; OPTIONS['ag-custom'] = vals; }
+        else { FIELD_LABELS[k] = col; OPTIONS[k] = vals; }
+      }
+    }
+    if(rawDataJson["Ad"]) {
+      for(const [col, vals] of Object.entries(rawDataJson["Ad"])) {
+        const k = cleanKey(col); 
+        if(k === 'custom') { FIELD_LABELS['ad-custom'] = "Custom"; OPTIONS['ad-custom'] = vals; }
+        else { FIELD_LABELS[k] = col; OPTIONS[k] = vals; }
+      }
+    }
+
+    mergeCustomOptions();
+    applyAudienceOverlay();
+
+    renderAllFields();
+    renderHistory();
+    DATA_READY = true;
+    if (!AUDIENCE_OVERLAY_ACTIVE) showDatasourceStatus('ok', 'Data synchronized.');
+  } catch(err) {
+    console.error(err);
+    // Offline fallback: restore the cached product map so the form stays usable.
+    // This is the ONLY path where localStorage may supply PRODUCT_RELATION_MAP.
+    try {
+      if (Object.keys(PRODUCT_RELATION_MAP || {}).length === 0) {
+        const fallbackMap = localStorage.getItem(LOCAL_PRODUCT_MAP_KEY);
+        if (fallbackMap) {
+          PRODUCT_RELATION_MAP = JSON.parse(fallbackMap);
+          showDatasourceStatus('error', 'Sync failed - offline. Using cached product map.');
+          return;
+        }
+      }
+    } catch(e){}
+    showDatasourceStatus('error', 'Sync structural breakdown.');
+  }
+}
+
+function mergeCustomOptions() {
+  try {
+    const localSaved = localStorage.getItem(LOCAL_CUSTOM_KEY);
+    if (localSaved) {
+      const localObj = JSON.parse(localSaved);
+      for (const [fKey, arr] of Object.entries(localObj)) {
+        if (!userCustomOptions[fKey]) userCustomOptions[fKey] = [];
+        arr.forEach(item => {
+          if (!userCustomOptions[fKey].some(i => i.value === item.value)) {
+            userCustomOptions[fKey].push(item);
+          }
+        });
+      }
+    }
+  } catch(e){}
+
+  for (const [fieldKey, newItems] of Object.entries(userCustomOptions)) {
+    if (OPTIONS[fieldKey] && Array.isArray(newItems)) {
+      newItems.forEach(item => {
+        if (!OPTIONS[fieldKey].some(o => (typeof o === 'object' ? o.value : o) === item.value)) {
+          OPTIONS[fieldKey].push(item);
+        }
+      });
+    }
+  }
+}
+
+function showDatasourceStatus(state, msg) {
+  const el = document.getElementById('datasource-status'); if(!el) return;
+  el.className = 'datasource-bar ' + state;
+  el.innerHTML = '<span class="ds-dot"></span><span class="ds-msg">' + msg + '</span><span class="ds-refresh" onclick="loadData()">[REFRESH]</span>';
+}
+
+function renderFieldHTML(f) {
+  const ft = FIELD_TYPES[f] || 'dropdown';
+  const label = FIELD_LABELS[f] || f;
+  
+  const allowPublicNew = ALLOW_NEW_ENUM_FIELDS.includes(f);
+  const allowAdminNew = ADMIN_ONLY_ADD_ENUM_FIELDS.includes(f);
+
+  if (ft === 'dropdown') {
+    const isFullWidth = (f === 'product-code' || f === 'audience-tag' || f === 'data-source-detail' || f === 'landing-page' || f === 'creative-product');
+    
+    let addBtnHTML = '';
+    if (allowPublicNew) {
+      addBtnHTML = '<button class="btn-add-enum" title="Add custom option" onclick="addNewEnumPrompt(\'' + f + '\')">+ Add</button>';
+    } else if (allowAdminNew) {
+      addBtnHTML = '<button class="btn-add-enum admin-only" title="Add custom option (Admin Required)" onclick="addNewEnumPrompt(\'' + f + '\')">+ Add</button>';
+    }
+    
+    return '<div class="field ' + (isFullWidth ? 'field-full' : '') + '"><div class="field-label"><div class="field-label-left"><span class="req">*</span> ' + escHtml(label) + '</div>' + addBtnHTML + '</div><div class="select-wrap" id="wrap-' + f + '"><input class="select-search" id="search-' + f + '" placeholder="Search ' + escHtml(label) + '..." autocomplete="off" onfocus="openDropdown(\'' + f + '\')" oninput="filterDropdown(\'' + f + '\',this.value)" onblur="blurDropdown(\'' + f + '\')"><span class="select-arrow">&#9662;</span><div class="dropdown" id="drop-' + f + '"></div></div></div>';
+  } else if (ft === 'tag') {
+    const opts = OPTIONS[f] || [];
+    return '<div class="field"><div class="field-label"><div class="field-label-left"><span class="req">*</span> ' + escHtml(label) + '</div></div><div class="tag-wrap" id="tags-' + f + '">' + renderTagOptions(f, opts) + '</div></div>';
+  } else if (f === 'custom') {
+    return '<div class="field field-full"><div class="field-label">Custom<span class="optional">Optional</span></div><div class="custom-input-wrap"><input type="text" class="custom-input" id="custom-input" placeholder="Auto-lowercase; spaces &amp; % allowed." oninput="handleCustomInput(this)" maxlength="50"></div><div class="custom-help"><div class="custom-help-header">💡 Auto-Fill Custom Recommendations</div><div class="custom-help-body" id="help-body" style="display:block;"><div class="help-group"><div class="help-group-title">Search Ad Tags</div><div class="help-tags">' + ['dsa','dsa-brand','dsa-product','dsa-generic','brand','product','generic','competitor'].map(v => '<span class="help-tag" onclick="pickCustom(\''+v+'\')">'+v+'</span>').join('') + '</div></div><div class="help-group" style="margin-top:10px;"><div class="help-group-title">Pmax Ad Tags</div><div class="help-tags">' + ['brand-feed','brand-asset','nonbrand-feed','nonbrand-asset','brand-all','nonbrand-all'].map(v => '<span class="help-tag" onclick="pickCustom(\''+v+'\')">'+v+'</span>').join('') + '</div></div></div></div></div>';
+  } else if (f === 'ag-custom') {
+    return '<div class="field field-full"><div class="field-label">Custom<span class="optional">Optional</span></div><div class="custom-input-wrap"><input type="text" class="custom-input" id="ag-custom" placeholder="Variables... (spaces &amp; % allowed)" oninput="handleAgCustomInput(this)" maxlength="60"></div><div class="custom-rules"><div class="rule">💡 Notes: Omitted if empty.</div></div></div>';
+  } else if (f === 'ad-custom') {
+    return '<div class="field field-full"><div class="field-label">Custom<span class="optional">Optional</span></div><div class="custom-input-wrap"><input type="text" class="custom-input" id="ad-custom" placeholder="Lowercase, numbers, hyphens, spaces &amp; % allowed..." oninput="handleAdCustomInput(this)" maxlength="60"></div><div class="custom-rules"><div class="rule">💡 Rule: Lowercase, numbers, hyphens (-), spaces and percent (%) allowed. Underscores (_) auto-convert to hyphens.</div></div></div>';
+  }
+  return '';
+}
+
+async function addNewEnumPrompt(fieldKey) {
+  if (ADMIN_ONLY_ADD_ENUM_FIELDS.includes(fieldKey) && !isAdminUnlocked) {
+    alert("Admin permission required to add options to this field!");
+    return;
+  }
+
+  const label = FIELD_LABELS[fieldKey] || fieldKey;
+  const val = prompt(`Add new custom option to [${label}]:`);
+  if (!val || !val.trim()) return;
+
+  const cleanVal = val.trim().toLowerCase();
+  let newItem = { value: cleanVal };
+
+  if (!NO_NOTE_FIELDS.includes(fieldKey)) {
+    const defaultAiNote = generateSmartNote(fieldKey, cleanVal);
+    const note = prompt(`AI Auto-Generated Note for [${cleanVal}]:\n(Edit or press OK/Enter to accept default)`, defaultAiNote);
+    if (note && note.trim()) newItem.note = note.trim();
+  }
+
+  if(!OPTIONS[fieldKey]) OPTIONS[fieldKey] = [];
+  if(OPTIONS[fieldKey].some(o => (typeof o==='object'? o.value: o) === cleanVal)) {
+    alert('Value already exists!');
+    return;
+  }
+
+  OPTIONS[fieldKey].push(newItem);
+
+  if (!userCustomOptions[fieldKey]) userCustomOptions[fieldKey] = [];
+  userCustomOptions[fieldKey].push(newItem);
+
+  try {
+    localStorage.setItem(LOCAL_CUSTOM_KEY, JSON.stringify(userCustomOptions));
+  } catch(e) {}
+
+  pickDropdown(fieldKey, cleanVal, null);
+
+  // 🚀 Direct Sync to GitHub custom-options.json
+  await commitFileToGitHub('custom-options.json', userCustomOptions, `feat: Add new ${fieldKey} enum [${cleanVal}]`);
+}
+
+function exportCustomJson() {
+  if (Object.keys(userCustomOptions).length === 0) {
+    alert("No custom options added yet.");
+    return;
+  }
+
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(userCustomOptions, null, 2));
+  const dlAnchor = document.createElement('a');
+  dlAnchor.setAttribute("href", dataStr);
+  dlAnchor.setAttribute("download", "custom-options.json");
+  document.body.appendChild(dlAnchor);
+  dlAnchor.click();
+  dlAnchor.remove();
+}
+
+/* ===== PRODUCT MAP & LANDING PAGE MANAGER MODULE ===== */
+function renderProductManagerUI() {
+  const container = document.getElementById('pm-list-container');
+  if(!container) return;
+
+  const query = (document.getElementById('pm-search-filter') ? document.getElementById('pm-search-filter').value : '').toLowerCase().trim();
+  let html = '';
+
+  // 1. 先渲染置顶卡片：Landing Page Collections (集合页)
+  const collectionsList = OPTIONS['landing-page'] || [];
+  const filteredCollections = query ? collectionsList.filter(i => (typeof i === 'object' ? i.value : i).toLowerCase().includes(query)) : collectionsList;
+
+  if (!query || filteredCollections.length > 0) {
+    html += '<div class="pm-type-group" style="border:1.5px solid var(--primary); background:#F8FAFC">';
+    html += '<div class="pm-type-title"><span>📂 Landing Page Collections (集合页)</span><span style="font-size:11px;color:var(--muted); font-weight:normal;">' + filteredCollections.length + ' collections</span></div>';
+    html += '<div class="pm-tag-list">';
+
+    filteredCollections.forEach(item => {
+      let valStr = typeof item === 'object' ? item.value : item;
+      let delBtn = isAdminUnlocked ? '<span class="pm-item-del" title="Delete collection" onclick="deleteLandingPageCollection(\'' + escJs(valStr) + '\')">&times;</span>' : '';
+      html += '<span class="pm-item-tag" style="background:#EEF2FF; border-color:#C7D2FE;">' + escHtml(valStr) + ' ' + delBtn + '</span>';
+    });
+
+    html += '</div></div>';
+  }
+
+  // 2. 再渲染具体的硬件型号分类 (poe, wifi, battery wifi, etc.)
+  for (const [typeKey, codes] of Object.entries(PRODUCT_RELATION_MAP)) {
+    if(typeKey === 'all') continue;
+    const filteredCodes = query ? codes.filter(c => c.toLowerCase().includes(query)) : codes;
+    if(query && filteredCodes.length === 0) continue;
+
+    html += '<div class="pm-type-group">';
+    html += '<div class="pm-type-title"><span>📷 Hardware Model: ' + escHtml(typeKey) + '</span><span style="font-size:11px;color:var(--muted); font-weight:normal;">' + filteredCodes.length + ' models</span></div>';
+    html += '<div class="pm-tag-list">';
+
+    filteredCodes.forEach(code => {
+      if(code === 'all') return;
+      let delBtn = isAdminUnlocked ? '<span class="pm-item-del" title="Delete model" onclick="deleteProductCode(\'' + typeKey + '\', \'' + escJs(code) + '\')">&times;</span>' : '';
+      html += '<span class="pm-item-tag">' + escHtml(code) + ' ' + delBtn + '</span>';
+    });
+
+    html += '</div></div>';
+  }
+
+  container.innerHTML = html || '<div class="empty-hint">No matching items found...</div>';
+}
+
+async function addNewProductCode() {
+  if (!isAdminUnlocked) return;
+  const typeSelect = document.getElementById('pm-add-type');
+  const codeInput = document.getElementById('pm-add-code');
+  if(!typeSelect || !codeInput) return;
+
+  const targetType = typeSelect.value;
+  let newCode = codeInput.value.trim().toLowerCase();
+
+  if(!newCode) { alert('Please enter a valid value!'); return; }
+
+  // 💡 分流处理 1: 添加集合页 (collections) -> 写入 data.json
+  if (targetType === 'collections') {
+    if (!OPTIONS['landing-page']) OPTIONS['landing-page'] = [];
+    if (OPTIONS['landing-page'].some(i => (typeof i === 'object' ? i.value : i) === newCode)) {
+      alert('Collection page already exists!');
+      return;
+    }
+
+    const aiNote = generateSmartNote('landing-page', newCode);
+    const newItem = { value: newCode, note: aiNote };
+    OPTIONS['landing-page'].push(newItem);
+
+    codeInput.value = '';
+    renderProductManagerUI();
+
+    // Commit 到 data.json
+    const exportCopy = JSON.parse(JSON.stringify(rawDataJson));
+    if(!exportCopy["Ad"]) exportCopy["Ad"] = {};
+    exportCopy["Ad"]["landing-page"] = OPTIONS['landing-page'];
+
+    await commitFileToGitHub('data.json', exportCopy, `feat: Add landing page collection [${newCode}]`);
+    return;
+  }
+
+  // 💡 分流处理 2: 添加硬件产品型号 -> 写入 product-code-map.json
+  if(!PRODUCT_RELATION_MAP[targetType]) PRODUCT_RELATION_MAP[targetType] = ['all'];
+  if(PRODUCT_RELATION_MAP[targetType].includes(newCode)) {
+    alert('Product code already exists in category [' + targetType + ']!');
+    return;
+  }
+
+  PRODUCT_RELATION_MAP[targetType].push(newCode);
+
+  try { localStorage.setItem(LOCAL_PRODUCT_MAP_KEY, JSON.stringify(PRODUCT_RELATION_MAP)); } catch(e){}
+
+  codeInput.value = '';
+  renderProductManagerUI();
+
+  // Commit 到 product-code-map.json
+  await commitFileToGitHub('product-code-map.json', PRODUCT_RELATION_MAP, `feat: Add product code [${newCode}] to [${targetType}]`);
+}
+
+async function deleteLandingPageCollection(valStr) {
+  if (!isAdminUnlocked) return;
+  if(!confirm('Are you sure you want to delete collection page [' + valStr + ']?')) return;
+
+  if(OPTIONS['landing-page']) {
+    OPTIONS['landing-page'] = OPTIONS['landing-page'].filter(i => (typeof i === 'object' ? i.value : i) !== valStr);
+    renderProductManagerUI();
+
+    const exportCopy = JSON.parse(JSON.stringify(rawDataJson));
+    if(!exportCopy["Ad"]) exportCopy["Ad"] = {};
+    exportCopy["Ad"]["landing-page"] = OPTIONS['landing-page'];
+
+    await commitFileToGitHub('data.json', exportCopy, `fix: Remove landing page collection [${valStr}]`);
+  }
+}
+
+async function deleteProductCode(typeKey, code) {
+  if (!isAdminUnlocked) return;
+  if(!confirm('Are you sure you want to remove [' + code + '] from [' + typeKey + ']?')) return;
+
+  if(PRODUCT_RELATION_MAP[typeKey]) {
+    PRODUCT_RELATION_MAP[typeKey] = PRODUCT_RELATION_MAP[typeKey].filter(c => c !== code);
+    try { localStorage.setItem(LOCAL_PRODUCT_MAP_KEY, JSON.stringify(PRODUCT_RELATION_MAP)); } catch(e){}
+    renderProductManagerUI();
+
+    await commitFileToGitHub('product-code-map.json', PRODUCT_RELATION_MAP, `fix: Remove product code [${code}] from [${typeKey}]`);
+  }
+}
+
+function exportProductCodeMapJson() {
+  if (!isAdminUnlocked) return;
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(PRODUCT_RELATION_MAP, null, 2));
+  const dlAnchor = document.createElement('a');
+  dlAnchor.setAttribute("href", dataStr);
+  dlAnchor.setAttribute("download", "product-code-map.json");
+  document.body.appendChild(dlAnchor);
+  dlAnchor.click();
+  dlAnchor.remove();
+}
+
+/* ===== AUDIENCE MANAGER MODULE (scene, int, id) ===== */
+function renderAudienceManagerUI() {
+  const container = document.getElementById('aud-list-container');
+  if(!container) return;
+
+  const query = (document.getElementById('aud-search-filter') ? document.getElementById('aud-search-filter').value : '').toLowerCase().trim();
+  const targetCategories = ['scene', 'int', 'id'];
+  let map = OPTIONS['audience-tag-map'] || {};
+  let html = '';
+
+  targetCategories.forEach(cat => {
+    const list = map[cat] || [];
+    const filteredList = query ? list.filter(item => {
+      const v = typeof item === 'object' ? item.value : item;
+      return v.toLowerCase().includes(query);
+    }) : list;
+
+    if(query && filteredList.length === 0) return;
+
+    html += '<div class="pm-type-group">';
+    html += '<div class="pm-type-title"><span>Audience Category: ' + escHtml(cat) + '</span><span style="font-size:11px;color:var(--muted); font-weight:normal;">' + filteredList.length + ' tags</span></div>';
+    html += '<div class="pm-tag-list">';
+
+    filteredList.forEach(item => {
+      let valStr = typeof item === 'object' ? item.value : item;
+      let delBtn = isAdminUnlocked ? '<span class="pm-item-del" title="Delete audience tag" onclick="deleteAudienceTag(\'' + cat + '\', \'' + escJs(valStr) + '\')">&times;</span>' : '';
+      html += '<span class="pm-item-tag">' + escHtml(valStr) + ' ' + delBtn + '</span>';
+    });
+
+    html += '</div></div>';
+  });
+
+  container.innerHTML = html || '<div class="empty-hint">No matching audience tags found...</div>';
+}
+
+async function addNewAudienceTag() {
+  if (!isAdminUnlocked) return;
+  const catSelect = document.getElementById('aud-add-category');
+  const tagInput = document.getElementById('aud-add-tag');
+
+  if(!catSelect || !tagInput) return;
+  const cat = catSelect.value;
+  const newTag = tagInput.value.trim().toLowerCase();
+
+  if(!newTag) { alert('Please enter a valid tag value!'); return; }
+
+  if(!OPTIONS['audience-tag-map']) OPTIONS['audience-tag-map'] = {};
+  if(!OPTIONS['audience-tag-map'][cat]) OPTIONS['audience-tag-map'][cat] = [];
+
+  if(OPTIONS['audience-tag-map'][cat].some(i => (typeof i === 'object' ? i.value : i) === newTag)) {
+    alert('Tag already exists in category [' + cat + ']!');
+    return;
+  }
+
+  const aiLabel = generateSmartLabel(cat, newTag);
+  const aiNote = generateSmartNote(cat, newTag);
+
+  const itemObj = { value: newTag, label: aiLabel, note: aiNote };
+  OPTIONS['audience-tag-map'][cat].push(itemObj);
+
+  tagInput.value = '';
+  renderAudienceManagerUI();
+  saveAudienceOverlay();
+
+  const exportCopy = JSON.parse(JSON.stringify(rawDataJson));
+  if(!exportCopy["Ad-Group"]) exportCopy["Ad-Group"] = {};
+  exportCopy["Ad-Group"]["Audience Tag Map"] = OPTIONS['audience-tag-map'];
+
+  await commitFileToGitHub('data.json', exportCopy, `feat: Add audience tag [${newTag}] to [${cat}]`);
+}
+
+async function deleteAudienceTag(cat, tagVal) {
+  if (!isAdminUnlocked) return;
+  if(!confirm('Are you sure you want to delete tag [' + tagVal + '] from category [' + cat + ']?')) return;
+
+  if(OPTIONS['audience-tag-map'] && OPTIONS['audience-tag-map'][cat]) {
+    OPTIONS['audience-tag-map'][cat] = OPTIONS['audience-tag-map'][cat].filter(i => (typeof i === 'object' ? i.value : i) !== tagVal);
+    renderAudienceManagerUI();
+    saveAudienceOverlay();
+
+    const exportCopy = JSON.parse(JSON.stringify(rawDataJson));
+    if(!exportCopy["Ad-Group"]) exportCopy["Ad-Group"] = {};
+    exportCopy["Ad-Group"]["Audience Tag Map"] = OPTIONS['audience-tag-map'];
+
+    await commitFileToGitHub('data.json', exportCopy, `fix: Remove audience tag [${tagVal}] from [${cat}]`);
+  }
+}
+
+function exportDataJsonWithAudience() {
+  if (!isAdminUnlocked) return;
+  const exportCopy = JSON.parse(JSON.stringify(rawDataJson));
+  if(!exportCopy["Ad-Group"]) exportCopy["Ad-Group"] = {};
+  exportCopy["Ad-Group"]["Audience Tag Map"] = OPTIONS['audience-tag-map'];
+
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportCopy, null, 2));
+  const dlAnchor = document.createElement('a');
+  dlAnchor.setAttribute("href", dataStr);
+  dlAnchor.setAttribute("download", "data.json");
+  document.body.appendChild(dlAnchor);
+  dlAnchor.click();
+  dlAnchor.remove();
+}
+
+function renderAllFields() {
+  let cHtml = '<div class="fields-grid">';
+  for (const f of CAMPAIGN_WHITELIST) { if (f === 'market') cHtml += '<div class="field-compact">'; cHtml += renderFieldHTML(f); if (f === 'product-type') cHtml += '</div>'; }
+  cHtml += '</div>';
+  document.getElementById('fields-container-campaign').innerHTML = cHtml;
+
+  let gHtml = '<div class="fields-grid">';
+  for (const f of ADGROUP_WHITELIST) { gHtml += renderFieldHTML(f); }
+  gHtml += '</div>';
+  document.getElementById('fields-container-adgroup').innerHTML = gHtml;
+
+  let aHtml = '<div class="fields-grid">';
+  for (const f of AD_WHITELIST) { aHtml += renderFieldHTML(f); }
+  aHtml += '</div>';
+  document.getElementById('fields-container-ad').innerHTML = aHtml;
+
+  updateAllPreviews();
+}
+
+function renderTagOptions(fieldKey, opts) {
+  let disabledGoals = null;
+  if (fieldKey === 'bidding-goal' && sel['media-funnel']) disabledGoals = FUNNEL_GOAL_MAP[sel['media-funnel']];
+  let html = '';
+  for(let i=0; i<opts.length; i++) {
+    const v = opts[i]; const isDisabled = disabledGoals && !disabledGoals.includes(v);
+    html += '<div class="tag' + (isDisabled ? ' disabled' : '') + (sel[fieldKey]===v ? ' active' : '') + '" data-val="' + escAttr(v) + '" onclick="' + (isDisabled ? '' : 'selectTag(\'' + fieldKey + '\', \'' + escJs(v) + '\')') + '">' + escHtml(v) + '</div>';
+  }
+  return html;
+}
+
+function handleCustomInput(inp) {
+  inp.value = inp.value.replace(/\s*%\s*/g, '%').toLowerCase().replace(/_/g, '-').replace(/[^a-z0-9\-+% ]/g, '');
+  if(inp.value !== '') inp.classList.add('ok'); else inp.classList.remove('ok');
+  updateAllPreviews();
+}
+
+function handleAgCustomInput(inp) {
+  inp.value = inp.value.replace(/\s*%\s*/g, '%').toLowerCase().replace(/_/g, '-').replace(/[^a-z0-9\-+% ]/g, '');
+  if(inp.value !== '') inp.classList.add('ok'); else inp.classList.remove('ok');
+  updateAllPreviews();
+}
+
+function handleAdCustomInput(inp) {
+  inp.value = inp.value.replace(/\s*%\s*/g, '%').toLowerCase().replace(/_/g, '-').replace(/[^a-z0-9\-+% ]/g, '');
+  if(inp.value !== '') inp.classList.add('ok'); else inp.classList.remove('ok');
+  updateAllPreviews();
+}
+
+function escHtml(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
+function escAttr(s) { return s ? s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,"&#39;") : ''; }
+function escJs(s) { return s ? s.replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'\\"').replace(/\n/g,'\\n') : ''; }
+
+function getFieldRuntimeOptions(field) {
+  if (field === 'product-code' || field === 'creative-product') {
+    const currentType = field === 'product-code' ? sel['product-type'] : sel['creative-product-type'];
+    if (!currentType || currentType === 'all') {
+      let allMergedCodes = ['all'];
+      for (const [typeKey, codesArray] of Object.entries(PRODUCT_RELATION_MAP)) {
+        if (Array.isArray(codesArray)) allMergedCodes = allMergedCodes.concat(codesArray);
+      }
+      return ['all'].concat([...new Set(allMergedCodes)].filter(c => c !== 'all').sort());
+    }
+    return PRODUCT_RELATION_MAP[currentType] || ['all'];
+  }
+
+  if (field === 'landing-page') {
+    let collections = OPTIONS['landing-page'] || [];
+    let productCodes = getFieldRuntimeOptions('product-code');
+    let formattedProducts = productCodes.filter(c => c !== 'all').map(code => ({
+      value: code,
+      label: "product page",
+      note: "Direct SKU detail page for security camera " + code
+    }));
+    return collections.concat(formattedProducts);
+  }
+
+  if (field === 'audience-tag') {
+    const cat = sel['audience-category'];
+    if(!cat) {
+      let merged = []; const map = OPTIONS['audience-tag-map'] || {};
+      Object.values(map).forEach(arr => { merged = merged.concat(arr); });
+      return [...new Map(merged.map(item => [item.value, item])).values()];
+    }
+    return (OPTIONS['audience-tag-map'] || {})[cat] || [];
+  }
+
+  if (field === 'data-source') {
+    const cat = sel['audience-category'];
+    const map = OPTIONS['data-source-map'] || {};
+    if(!cat) {
+      let merged = []; Object.values(map).forEach(arr => { merged = merged.concat(arr); });
+      return [...new Map(merged.map(item => [item.value, item])).values()];
+    }
+    if(cat === 'rm' || cat === 'lal') {
+      return map["Remarketing Mechanism (rm, lal)"] || map["重定向人群适用机制 (rm, lal)"] || [];
+    } else {
+      return map["Prospecting Mechanism (cus, kwd, plcm, shop a+, scene, int, id, brd)"] || map["拉新客人群适用机制 (cus, kwd, plcm, shop a+, scene, int, id, brd)"] || [];
+    }
+  }
+
+  if (field === 'data-source-detail' || field === 'data-window') {
+    const cat = sel['audience-category'];
+    if (cat === 'int' || cat === 'scene' || cat === 'id') {
+      const all = OPTIONS[field] || [];
+      return all.filter(o => (typeof o === 'object' ? o.value : o) === 'n');
+    }
+    return OPTIONS[field] || [];
+  }
+
+  return OPTIONS[field] || [];
+}
+
+function buildDropdown(field) {
+  const drop = document.getElementById('drop-' + field); if (!drop) return;
+  const opts = getFieldRuntimeOptions(field);
+  let html = '';
+  for(let i=0; i<opts.length; i++) {
+    const o = opts[i];
+    if(typeof o === 'object') {
+      let labelText = o.label ? ' (' + escHtml(o.label) + ')' : '';
+      let noteText = (o.note && !NO_NOTE_FIELDS.includes(field)) ? '<div class="dropdown-item-note">💡 ' + escHtml(o.note) + '</div>' : '';
+      html += '<div class="dropdown-item' + (sel[field]===o.value ? ' selected' : '') + '" data-val="' + escAttr(o.value) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o.value) + '\', event)"><div class="dropdown-item-title">' + escHtml(o.value) + labelText + '</div>' + noteText + '</div>';
+    } else {
+      html += '<div class="dropdown-item' + (sel[field]===o ? ' selected' : '') + '" data-val="' + escAttr(o) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o) + '\', event)"><div class="dropdown-item-title">' + escHtml(o) + '</div></div>';
+    }
+  }
+  drop.innerHTML = html;
+}
+
+function openDropdown(field) { buildDropdown(field); document.getElementById('drop-' + field).classList.add('open'); document.getElementById('search-' + field).select(); }
+
+function filterDropdown(field, q) {
+  const drop = document.getElementById('drop-' + field); if (!drop) return;
+  drop.classList.add('open');
+  const baseOpts = getFieldRuntimeOptions(field);
+  const filtered = q.trim() === '' ? baseOpts : baseOpts.filter(o => {
+    const targetStr = (typeof o === 'object') ? (o.value + ' ' + (o.label||'') + ' ' + (o.note||'')) : o;
+    return targetStr.toLowerCase().includes(q.toLowerCase());
+  });
+  
+  let html = '';
+  for(let i=0; i<filtered.length; i++) {
+    const o = filtered[i];
+    if(typeof o === 'object') {
+      let labelText = o.label ? ' (' + escHtml(o.label) + ')' : '';
+      let noteText = (o.note && !NO_NOTE_FIELDS.includes(field)) ? '<div class="dropdown-item-note">💡 ' + escHtml(o.note) + '</div>' : '';
+      html += '<div class="dropdown-item' + (sel[field]===o.value ? ' selected' : '') + '" data-val="' + escAttr(o.value) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o.value) + '\', event)"><div class="dropdown-item-title">' + escHtml(o.value) + labelText + '</div>' + noteText + '</div>';
+    } else {
+      html += '<div class="dropdown-item' + (sel[field]===o ? ' selected' : '') + '" data-val="' + escAttr(o) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o) + '\', event)"><div class="dropdown-item-title">' + escHtml(o) + '</div></div>';
+    }
+  }
+  drop.innerHTML = html || '<div class="dropdown-item no-match">No results found</div>';
+}
+
+function pickDropdown(field, val, e) {
+  if(e) e.preventDefault();
+  sel[field] = val;
+  const inp = document.getElementById('search-' + field);
+  if(inp) { inp.value = val; inp.classList.add('has-value'); }
+  if(document.getElementById('drop-' + field)) document.getElementById('drop-' + field).classList.remove('open');
+  
+  if (field === 'product-type' && val !== 'all') {
+     const allowed = PRODUCT_RELATION_MAP[val] || [];
+     if (sel['product-code'] && !allowed.includes(sel['product-code'])) { resetInputNode('product-code'); }
+  }
+
+  if (field === 'creative-product-type' && val !== 'all') {
+     const allowed = PRODUCT_RELATION_MAP[val] || [];
+     if (sel['creative-product'] && !allowed.includes(sel['creative-product'])) { resetInputNode('creative-product'); }
+  }
+
+  if (field === 'creative-type') {
+    if (val === 'pic' || val === 'gif') {
+      forceFillInputNode('creative-source-type', 'unlisted');
+      const srcInput = document.getElementById('search-creative-source-type');
+      if (srcInput) srcInput.disabled = true;
+    } else {
+      const srcInput = document.getElementById('search-creative-source-type');
+      if (srcInput) srcInput.disabled = false;
+    }
+  }
+
+  if (field === 'audience-category') {
+     const tags = (OPTIONS['audience-tag-map'] || {})[val] || [];
+     if(tags.length > 0) { forceFillInputNode('audience-tag', tags[0].value); } else { resetInputNode('audience-tag'); }
+     
+     if(val === 'rm' || val === 'lal') {
+       resetInputNode('data-source'); 
+     } else {
+       forceFillInputNode('data-source', 'n');
+     }
+     // detail & window: default to n on every category switch; available options are gated
+     // in getFieldRuntimeOptions (locked to n only for int/scene/id, full list otherwise)
+     forceFillInputNode('data-source-detail', 'n');
+     forceFillInputNode('data-window', 'n');
+  }
+  updateAllPreviews();
+}
+
+function forceFillInputNode(f, val) {
+  sel[f] = val; const i = document.getElementById('search-' + f); if(i) { i.value = val; i.classList.add('has-value'); }
+}
+
+function resetInputNode(f) {
+  delete sel[f]; const i = document.getElementById('search-' + f); if(i) { i.value = ''; i.classList.remove('has-value'); }
+}
+
+function blurDropdown(field) {
+  setTimeout(function() {
+    if(document.getElementById('drop-' + field)) document.getElementById('drop-' + field).classList.remove('open');
+    const inp = document.getElementById('search-' + field); if(!inp) return;
+    if (sel[field]) { inp.value = sel[field]; inp.classList.add('has-value'); } else { inp.value = ''; inp.classList.remove('has-value'); }
+  }, 150);
+}
+
+function selectTag(field, val) {
+  if (sel[field] === val) delete sel[field]; else sel[field] = val;
+  const container = document.getElementById('tags-' + field);
+  if (container) { container.querySelectorAll('.tag').forEach(t => t.classList.toggle('active', t.dataset.val === sel[field])); }
+  if (field === 'media-funnel') {
+    const goalContainer = document.getElementById('tags-bidding-goal');
+    if(goalContainer) goalContainer.innerHTML = renderTagOptions('bidding-goal', OPTIONS['bidding-goal'] || []);
+    if(sel['bidding-goal'] && FUNNEL_GOAL_MAP[sel['media-funnel']] && !FUNNEL_GOAL_MAP[sel['media-funnel']].includes(sel['bidding-goal'])) delete sel['bidding-goal'];
+  }
+  updateAllPreviews();
+}
+
+function validateLayer(layer) {
+  const missing = [];
+  if (layer === 'campaign') {
+    CAMPAIGN_WHITELIST.forEach(f => { if (f !== 'custom' && !sel[f]) missing.push(FIELD_LABELS[f] || f); });
+    if (missing.length > 0) return { ok: false, msg: 'Missing Campaign fields: ' + missing.join(', ') };
+  }
+  if (layer === 'adgroup') {
+    ADGROUP_WHITELIST.forEach(f => { if (f !== 'ag-custom' && !sel[f]) missing.push(FIELD_LABELS[f] || f); });
+    if (missing.length > 0) return { ok: false, msg: 'Missing Ad Group fields: ' + missing.join(', ') };
+  }
+  if (layer === 'ad') {
+    AD_WHITELIST.forEach(f => { if (f !== 'ad-custom' && !sel[f]) missing.push(FIELD_LABELS[f] || f); });
+    if (missing.length > 0) return { ok: false, msg: 'Missing Ad fields: ' + missing.join(', ') };
+  }
+  return { ok: true };
+}
+
+function compileNames() {
+  const campaignParts = [];
+  for (const f of CAMPAIGN_WHITELIST) {
+    if (f === 'custom') {
+      const cv = document.getElementById('custom-input') ? document.getElementById('custom-input').value.trim() : '';
+      if (cv) campaignParts.push(cv);
+    } else if (sel[f]) { campaignParts.push(sel[f].trim()); }
+  }
+  const cName = campaignParts.join('_');
+
+  const agParts = [];
+  for (const f of ADGROUP_WHITELIST) {
+    if (f === 'ag-custom') {
+      const agCustomVal = document.getElementById('ag-custom') ? document.getElementById('ag-custom').value.trim() : '';
+      if (agCustomVal) agParts.push(agCustomVal);
+    } else if (sel[f]) { agParts.push(sel[f].trim()); }
+  }
+  const gName = agParts.join('_');
+
+  const adParts = [];
+  for (const f of AD_WHITELIST) {
+    if (f === 'ad-custom') {
+      const adCustomVal = document.getElementById('ad-custom') ? document.getElementById('ad-custom').value.trim() : '';
+      if (adCustomVal) adParts.push(adCustomVal);
+    } else if (sel[f]) { adParts.push(sel[f].trim()); }
+  }
+  const aName = adParts.join('_');
+
+  return { campaign: cName, adgroup: gName, ad: aName };
+}
+
+function updateAllPreviews() {
+  const names = compileNames();
+  const warEl = document.getElementById('validation-warning'); if(warEl) warEl.classList.remove('show');
+
+  const cEl = document.getElementById('preview-campaign');
+  if (names.campaign) { cEl.innerHTML = escHtml(names.campaign) + '<div class="result-len">' + names.campaign.length + ' chars</div>'; }
+  else { cEl.innerHTML = '<span class="seg-empty">Awaiting Ad Campaign fields...</span>'; }
+
+  const gEl = document.getElementById('preview-adgroup');
+  if (names.adgroup) { gEl.innerHTML = escHtml(names.adgroup) + '<div class="result-len">' + names.adgroup.length + ' chars</div>'; }
+  else { gEl.innerHTML = '<span class="seg-empty">Awaiting Ad Group fields...</span>'; }
+
+  const aEl = document.getElementById('preview-ad');
+  if (names.ad) { aEl.innerHTML = escHtml(names.ad) + '<div class="result-len">' + names.ad.length + ' chars</div>'; }
+  else { aEl.innerHTML = '<span class="seg-empty">Awaiting Ad fields...</span>'; }
+}
+
+function copyText(layer) {
+  const names = compileNames(); if(!names[layer]) return; doClipboard(names[layer]);
+  let btnId = layer === 'campaign' ? 'btn-copy-c' : (layer === 'adgroup' ? 'btn-copy-g' : 'btn-copy-a');
+  let originalTxt = layer === 'campaign' ? '📋 Copy Ad Campaign' : (layer === 'adgroup' ? '📋 Copy Ad Group' : '📋 Copy Ad Name');
+  const btn = document.getElementById(btnId); btn.textContent = '✅ Copied!';
+  setTimeout(() => { btn.innerHTML = originalTxt; }, 1200);
+}
+
+function storeLayer(layer) {
+  const check = validateLayer(layer);
+  if (!check.ok) {
+    const warEl = document.getElementById('validation-warning'); if(warEl) { warEl.textContent = check.msg; warEl.classList.add('show'); } return;
+  }
+  const names = compileNames();
+  const snapshot = {
+    sel: JSON.parse(JSON.stringify(sel)),
+    custom: document.getElementById('custom-input') ? document.getElementById('custom-input').value : '',
+    agCustom: document.getElementById('ag-custom') ? document.getElementById('ag-custom').value : '',
+    adCustom: document.getElementById('ad-custom') ? document.getElementById('ad-custom').value : ''
+  };
+
+  copyHistory.unshift({
+    type: layer, name: names[layer], cCol: names.campaign, gCol: names.adgroup, aCol: names.ad,
+    time: new Date().toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'}), snapshot: snapshot
+  });
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(copyHistory)); } catch(e){}
+  renderHistory();
+}
+
+function renderHistory(){
+  const el = document.getElementById('history-scroller'); if(!el) return;
+  if(copyHistory.length === 0){ el.innerHTML = '<div class="empty-hint">No database storage records...</div>'; return; }
+  let html = '';
+  for(let i=0; i<copyHistory.length; i++) {
+    const h = copyHistory[i]; let badgeClass = h.type === 'campaign' ? 'badge-c' : (h.type === 'adgroup' ? 'badge-g' : 'badge-a');
+    html += '<div class="history-row" onclick="restoreUniversalSnapshot(' + i + ')" title="Instant rollback form state"><div><span class="history-type-badge ' + badgeClass + '">' + h.type.toUpperCase() + '</span></div><div class="history-name">' + escHtml(h.name) + '</div><div class="history-subnames-box">';
+    if(h.cCol) html += '<div>🚀 C: ' + escHtml(h.cCol) + '</div>';
+    if(h.gCol) html += '<div>📦 G: ' + escHtml(h.gCol) + '</div>';
+    if(h.aCol) html += '<div>🖼️ A: ' + escHtml(h.aCol) + '</div>';
+    html += '</div><div class="history-meta"><span>🕒 ' + h.time + '</span><span class="history-actions"><button type="button" class="mini-btn" title="Copy this name" onclick="copyHistoryName(event,' + i + ')">📋 COPY</button><span style="color:var(--primary); font-weight:700;">ROLLBACK 🔁</span></span></div></div>';
+  }
+  el.innerHTML = html;
+}
+
+function copyHistoryName(ev, idx){
+  if(ev){ ev.stopPropagation(); ev.preventDefault(); }
+  const r = copyHistory[idx]; if(!r || !r.name) return;
+  doClipboard(r.name);
+  const btn = ev ? ev.currentTarget : null;
+  if(btn){ const old = btn.textContent; btn.textContent = '✅ Copied!'; setTimeout(function(){ btn.textContent = old; }, 1200); }
+}
+
+function restoreUniversalSnapshot(idx) {
+  const r = copyHistory[idx]; if(!r || !r.snapshot) return; const snap = r.snapshot;
+  Object.keys(sel).forEach(k => delete sel[k]); Object.assign(sel, snap.sel);
+
+  const allFields = CAMPAIGN_WHITELIST.concat(ADGROUP_WHITELIST).concat(AD_WHITELIST);
+  allFields.forEach(f => {
+    const ft = FIELD_TYPES[f]; const inp = document.getElementById('search-' + f);
+    if(ft === 'dropdown' && inp) {
+      inp.value = sel[f] || ''; if(sel[f]) inp.classList.add('has-value'); else inp.classList.remove('has-value');
+    } else if(ft === 'tag') {
+      const container = document.getElementById('tags-' + f);
+      if(container) { container.querySelectorAll('.tag').forEach(t => t.classList.toggle('active', t.dataset.val === sel[f])); }
+    }
+  });
+
+  if(document.getElementById('custom-input')) document.getElementById('custom-input').value = snap.custom || '';
+  if(document.getElementById('ag-custom')) document.getElementById('ag-custom').value = snap.agCustom || '';
+  if(document.getElementById('ad-custom')) document.getElementById('ad-custom').value = snap.adCustom || '';
+
+  const goalContainer = document.getElementById('tags-bidding-goal');
+  if(goalContainer) {
+    goalContainer.innerHTML = renderTagOptions('bidding-goal', OPTIONS['bidding-goal'] || []);
+    goalContainer.querySelectorAll('.tag').forEach(t => t.classList.toggle('active', t.dataset.val === sel['bidding-goal']));
+  }
+  switchTab(r.type); updateAllPreviews();
+}
+
+function clearHistory(){ copyHistory.length=0; try { localStorage.removeItem(STORAGE_KEY); } catch(e){} renderHistory(); }
+function exportTXT(){
+  if(!copyHistory.length) return; let divider = '-'.repeat(120) + '\n';
+  let txt = 'Universal Clean Segment Export Map\nExported: ' + new Date().toLocaleString() + '\n' + divider + 'Ad Campaign'.padEnd(45) + ' | ' + 'Ad Group'.padEnd(45) + ' | ' + 'Ad\n' + divider;
+  copyHistory.forEach(h => { txt += (h.cCol || '-').padEnd(45) + ' | ' + (h.gCol || '-').padEnd(45) + ' | ' + (h.aCol || '-') + '\n'; });
+  dlBlob(txt, 'ad-structure-matrix-' + fmt() + '.txt', 'text/plain;charset=utf-8');
+}
+function exportCSV(){
+  if(!copyHistory.length) return;
+  dlBlob('\ufeff' + [['Log Time', 'Stored Type', 'Ad Campaign', 'Ad Group', 'Ad'], ...copyHistory.map(h => [h.time, h.type.toUpperCase(), h.cCol || '', h.gCol || '', h.aCol || ''])].map(r => r.map(c => '"' + c + '"').join(',')).join('\n'), 'ad-structure-matrix-' + fmt() + '.csv', 'text/csv;charset=utf-8');
+}
+function dlBlob(content,filename,type){const u=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u)}
+function fmt(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')}
+function pickCustom(val){ const i=document.getElementById('custom-input'); if(i){ i.value=val; i.classList.add('ok'); handleCustomInput(i); } }
+function doClipboard(s){ navigator.clipboard.writeText(s).catch(function(){const t=document.createElement('textarea');t.value=s;document.value=s;document.body.appendChild(t);t.select();document.execCommand('copy');document.body.removeChild(t)})}
+
+function resetAll() {
+  Object.keys(FIELD_TYPES).forEach(f => {
+    delete sel[f]; const i = document.getElementById('search-' + f); if(i){ i.value = ''; i.classList.remove('has-value'); i.disabled = false; }
+    const c = document.getElementById('tags-' + f); if(c){ c.querySelectorAll('.tag').forEach(t => t.classList.remove('active')); }
+  });
+  if(document.getElementById('custom-input')) { document.getElementById('custom-input').value = ''; document.getElementById('custom-input').classList.remove('ok'); }
+  if(document.getElementById('ag-custom')) { document.getElementById('ag-custom').value = ''; document.getElementById('ag-custom').classList.remove('ok'); }
+  if(document.getElementById('ad-custom')) { document.getElementById('ad-custom').value = ''; document.getElementById('ad-custom').classList.remove('ok'); }
+  if(document.getElementById('validation-warning')) document.getElementById('validation-warning').classList.remove('show');
+  const goalContainer = document.getElementById('tags-bidding-goal'); if(goalContainer) goalContainer.innerHTML = renderTagOptions('bidding-goal', OPTIONS['bidding-goal'] || []);
+  updateAllPreviews();
+}
+
+document.addEventListener('click',function(e){if(!e.target.closest('.select-wrap'))document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('open'))});
+loadData();
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+{
+  "creative-channel": [
+    {
+      "value": "giftgecko"
+    },
+    {
+      "value": "gadgetcrunch"
+    },
+    {
+      "value": "leo techmaker"
+    },
+    {
+      "value": "braindegeek"
+    },
+    {
+      "value": "les trois vagabonds"
+    },
+    {
+      "value": "quentinponcelet"
+    },
+    {
+      "value": "@john visser cv-optimalisatie"
+    },
+    {
+      "value": "domotik"
+    },
+    {
+      "value": "pascal into the wild"
+    },
+    {
+      "value": "life on the left rein"
+    }
+  ],
+  "ksp": [
+    {
+      "value": "ptz"
+    },
+    {
+      "value": "kv"
+    },
+    {
+      "value": "big sales"
+    },
+    {
+      "value": "no text"
+    },
+    {
+      "value": "ai video search"
+    },
+    {
+      "value": "no monthly fee"
+    },
+    {
+      "value": "multi-charge"
+    },
+    {
+      "value": "hdr"
+    },
+    {
+      "value": "prerecord"
+    },
+    {
+      "value": "long-lasting"
+    },
+    {
+      "value": "anti-theft"
+    },
+    {
+      "value": "package detection"
+    },
+    {
+      "value": "18mp"
+    },
+    {
+      "value": "zoom"
+    },
+    {
+      "value": "vandal proof"
+    },
+    {
+      "value": "auto-track"
+    },
+    {
+      "value": "local storage"
+    }
+  ],
+  "project": [
+    {
+      "value": "halloween",
+      "note": "Halloween Campaign: Promotional marketing push targeting seasonal security camera sales events."
+    },
+    {
+      "value": "11.11",
+      "note": "11 .11 Campaign: Promotional marketing push targeting seasonal security camera sales events."
+    }
+  ],
+  "landing-page": [
+    {
+      "value": "trackmix series page",
+      "note": "Dedicated landing catalog page filtering security cameras for trackmix series page solutions."
+    }
+  ]
+}
