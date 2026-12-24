@@ -126,6 +126,11 @@ body.is-admin div.admin-only {display:block !important}
 .history-actions{display:flex;align-items:center;gap:8px}
 .mini-btn{font-size:9px;font-weight:700;padding:2px 7px;border:1px solid var(--border);border-radius:4px;background:#fff;color:var(--primary);cursor:pointer;font-family:inherit;line-height:1.4;transition:background .1s,border-color .1s}
 .mini-btn:hover{background:var(--primary-light);border-color:var(--primary)}
+.mini-btn.danger{color:#DC2626;border-color:#FECACA}
+.mini-btn.danger:hover{background:#FEF2F2;border-color:#DC2626}
+.board-badge{display:inline-block;margin-left:6px;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:#E0F2FE;color:#0369A1;border:1px solid #BAE6FD;vertical-align:middle}
+.board-chip{display:inline-block;margin-left:10px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35)}
+.board-chip.on{background:#10B981;color:#fff;border-color:#10B981}
 .skeleton{background:linear-gradient(90deg,#f0f0f0 25%,#e0e0e0 50%,#f0f0f0 75%);background-size:200% 100%;animation:skeleton-shimmer 1.5s infinite;border-radius:8px}
 @keyframes skeleton-shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
 .tab-footer-row {display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
@@ -147,7 +152,7 @@ body.is-admin div.admin-only {display:block !important}
       <div class="header-icon">📋</div>
       <div>
         <div class="header-title">Ad Namebuilder</div>
-        <div class="header-sub">v1.6 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]</div>
+        <div class="header-sub">v1.7 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]<span id="board-indicator" class="board-chip">Board: checking...</span></div>
       </div>
     </div>
 
@@ -361,7 +366,7 @@ body.is-admin div.admin-only {display:block !important}
           <div class="card-icon">📰</div>
           <div class="card-title">Stored Database Logs</div>
         </div>
-        <span style="font-size:12px;color:var(--muted);cursor:pointer" onclick="clearHistory()">Clear</span>
+        <div style="display:flex;align-items:center;gap:10px"><span id="board-hist-info" style="font-size:11px;color:var(--muted)"></span><span style="font-size:12px;color:var(--muted);cursor:pointer" onclick="clearHistory()" title="Clear local records only">Clear mine</span></div>
       </div>
       <div class="history-scroller" id="history-scroller">
         <div class="empty-hint">No database records...</div>
@@ -383,6 +388,8 @@ const STORAGE_KEY = 'ad_namebuilder_permanent_history';
 const LOCAL_CUSTOM_KEY = 'ad_namebuilder_user_extensions_v1';
 const LOCAL_PRODUCT_MAP_KEY = 'ad_namebuilder_product_map_v1';
 const GITHUB_CONFIG_KEY = 'ad_namebuilder_github_config_v1';
+const BOARD_CONFIG_URL = './board-config.json';
+const BOARD_USER_KEY = 'ad_namebuilder_board_user_v1';
 
 const CAMPAIGN_WHITELIST = ['market', 'product-type', 'product-code', 'media-funnel', 'ad-product', 'bidding-goal', 'url', 'custom'];
 const ADGROUP_WHITELIST = ['audience-category', 'audience-tag', 'data-source', 'data-source-detail', 'data-window', 'ag-custom'];
@@ -429,6 +436,12 @@ let PRODUCT_RELATION_MAP = {};
 let DATA_READY = false;
 const sel = {};
 let copyHistory = [];
+let localHistory = [];
+let BOARD_CONFIG = null;
+let BOARD_NAMES = [];
+let BOARD_OPTIONS = {};
+let BOARD_USER = '';
+let BOARD_TIMER = null;
 
 const FUNNEL_GOAL_MAP = {'awareness':['impression','reach'],'consideration':['click','view','pageview','signup','atc','checkout','engagement','dpv','follow'],'conversion':['sales']};
 
@@ -552,6 +565,7 @@ function toggleAdminLock() {
     document.getElementById('btn-admin-toggle').classList.remove('unlocked');
     renderProductManagerUI();
     renderAudienceManagerUI();
+    renderHistory();
   } else {
     const pwd = prompt('Enter Admin Password:');
     if (pwd === ADMIN_PASSWORD) {
@@ -562,6 +576,7 @@ function toggleAdminLock() {
       document.getElementById('btn-admin-toggle').classList.add('unlocked');
       renderProductManagerUI();
       renderAudienceManagerUI();
+      renderHistory();
       alert('Admin permissions unlocked!');
     } else if (pwd !== null) {
       alert('Incorrect Password!');
@@ -589,8 +604,9 @@ function switchTab(layer) {
 function initHistoryFromStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if(raw) { copyHistory = JSON.parse(raw); }
-  } catch(e) { console.warn('History storage cache skipped', e); }
+    if(raw) { localHistory = JSON.parse(raw); if(!Array.isArray(localHistory)) localHistory = []; }
+  } catch(e) { console.warn('History storage cache skipped', e); localHistory = []; }
+  mergeHistoryViews();
 }
 
 function cleanKey(str) {
@@ -638,6 +654,187 @@ function applyAudienceOverlay() {
   AUDIENCE_OVERLAY_ACTIVE = true;
   const t = saved.savedAt ? new Date(saved.savedAt).toLocaleString() : 'unknown';
   showDatasourceStatus('loading', `Showing LOCAL version: remote data.json has not caught up yet (saved ${t}). If this persists after ~2 min, the GitHub push failed - check GitHub Config.`);
+}
+
+/* ===== SHARED BOARD (v1.7) · Cloudflare Workers + KV =====
+   所有人无需配置 GitHub PAT：前端读取 board-config.json 获取 Worker 地址，
+   命名记录与 +Add 新值直接写共享池，全员可见。config.enabled=false 可一键退回纯本地。 */
+function boardActive() {
+  return !!(BOARD_CONFIG && BOARD_CONFIG.enabled && BOARD_CONFIG.api);
+}
+function boardApi(path) {
+  return String(BOARD_CONFIG.api).replace(/\/+$/, '') + path;
+}
+function boardHeaders(extra) {
+  const h = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
+  if (BOARD_CONFIG && BOARD_CONFIG.token) h['X-Board-Token'] = BOARD_CONFIG.token;
+  if (BOARD_CONFIG && BOARD_CONFIG.adminToken) h['X-Admin-Token'] = BOARD_CONFIG.adminToken;
+  return h;
+}
+function getBoardUser() {
+  if (BOARD_USER) return BOARD_USER;
+  try { BOARD_USER = localStorage.getItem(BOARD_USER_KEY) || ''; } catch(e) {}
+  if (!BOARD_USER) {
+    const name = prompt('Your name for shared records (shown to teammates):', '');
+    BOARD_USER = (name && name.trim()) ? name.trim().slice(0, 60) : 'anonymous';
+    try { localStorage.setItem(BOARD_USER_KEY, BOARD_USER); } catch(e) {}
+  }
+  return BOARD_USER;
+}
+async function boardFetch(path, opts) {
+  if (!boardActive()) return null;
+  try {
+    const o = Object.assign({ cache: 'no-store' }, opts || {});
+    o.headers = boardHeaders(o.headers);
+    const resp = await fetch(boardApi(path), o);
+    const data = await resp.json();
+    if (!resp.ok || !data || data.ok === false) {
+      console.warn('[board]', path, data);
+      return null;
+    }
+    return data;
+  } catch (e) {
+    console.warn('[board] network error', path, e);
+    return null;
+  }
+}
+async function loadBoardConfig() {
+  try {
+    const r = await fetch(BOARD_CONFIG_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('board-config.json unavailable');
+    const cfg = await r.json();
+    BOARD_CONFIG = (cfg && cfg.enabled && cfg.api) ? cfg : null;
+  } catch (e) {
+    console.warn('[board] local-only mode', e);
+    BOARD_CONFIG = null;
+  }
+  updateBoardIndicators();
+}
+function applyBoardOptions() {
+  if (!boardActive()) return;
+  let changed = false;
+  Object.keys(BOARD_OPTIONS || {}).forEach(function(fKey) {
+    const arr = BOARD_OPTIONS[fKey];
+    if (!Array.isArray(arr) || !OPTIONS[fKey]) return;
+    if (!userCustomOptions[fKey]) userCustomOptions[fKey] = [];
+    arr.forEach(function(item) {
+      if (!item || !item.value) return;
+      const v = String(item.value).trim().toLowerCase();
+      if (!OPTIONS[fKey].some(function(o){ return (typeof o === 'object' ? o.value : o) === v; })) {
+        const obj = { value: v };
+        if (item.note) obj.note = item.note;
+        if (item.by) obj.by = item.by;
+        OPTIONS[fKey].push(obj);
+        if (!userCustomOptions[fKey].some(function(o){ return o.value === v; })) userCustomOptions[fKey].push(obj);
+        changed = true;
+      }
+    });
+  });
+  if (changed) {
+    try { localStorage.setItem(LOCAL_CUSTOM_KEY, JSON.stringify(userCustomOptions)); } catch(e){}
+  }
+}
+function mergeHistoryViews() {
+  const arr = [];
+  const seen = {};
+  function pushOne(h, shared) {
+    if (!h || !h.name) return;
+    const key = (h.type || 'campaign') + '|' + h.name;
+    const entry = Object.assign({}, h, {
+      _shared: shared,
+      _id: h.id || '',
+      _by: h.by || '',
+      _sort: Number(h.ts) || 0
+    });
+    if (seen[key]) {
+      const cur = seen[key];
+      if (shared && !cur._shared) {
+        if (!entry.snapshot && cur.snapshot) entry.snapshot = cur.snapshot;
+        arr[arr.indexOf(cur)] = entry;
+        seen[key] = entry;
+      } else if (shared && cur._shared && !cur.snapshot && entry.snapshot) {
+        arr[arr.indexOf(cur)] = entry;
+        seen[key] = entry;
+      }
+      return;
+    }
+    seen[key] = entry;
+    arr.push(entry);
+  }
+  (localHistory || []).forEach(function(h, i) {
+    h.ts = Number(h.ts) || (Date.now() - i * 1000);
+    pushOne(h, false);
+  });
+  (BOARD_NAMES || []).forEach(function(h) { pushOne(h, true); });
+  arr.sort(function(a, b) { return (b._sort || 0) - (a._sort || 0); });
+  copyHistory = arr;
+}
+async function pullBoardState(quiet) {
+  const data = await boardFetch('/api/state');
+  if (!data) {
+    if (!quiet) showDatasourceStatus('error', '⚠ Shared board unreachable. Local mode only.');
+    updateBoardIndicators();
+    return false;
+  }
+  BOARD_NAMES = Array.isArray(data.names) ? data.names : [];
+  BOARD_OPTIONS = (data.options && typeof data.options === 'object') ? data.options : {};
+  applyBoardOptions();
+  mergeHistoryViews();
+  renderHistory();
+  updateBoardIndicators();
+  return true;
+}
+async function startBoard() {
+  await loadBoardConfig();
+  if (!boardActive()) return;
+  await pullBoardState(true);
+  const ms = Math.max(10000, Number(BOARD_CONFIG.refreshMs) || 60000);
+  if (BOARD_TIMER) clearInterval(BOARD_TIMER);
+  BOARD_TIMER = setInterval(function() { pullBoardState(true); }, ms);
+}
+function updateBoardIndicators() {
+  const ind = document.getElementById('board-indicator');
+  if (ind) {
+    if (boardActive()) { ind.textContent = '🌐 Shared Board ON'; ind.classList.add('on'); }
+    else { ind.textContent = '💻 Local only'; ind.classList.remove('on'); }
+  }
+  const hi = document.getElementById('board-hist-info');
+  if (hi) {
+    hi.textContent = boardActive() ? ('🌐 ' + (BOARD_NAMES || []).length + ' shared · ' + (localHistory || []).length + ' local') : '';
+  }
+}
+async function boardPushName(entry) {
+  const data = await boardFetch('/api/names', { method: 'POST', body: JSON.stringify(entry) });
+  if (data) {
+    await pullBoardState(true);
+    showDatasourceStatus('ok', '🌐 Saved to shared board.');
+  } else {
+    showDatasourceStatus('error', '⚠ Shared board write failed; saved locally only.');
+  }
+}
+async function boardPostOption(field, value, note) {
+  const data = await boardFetch('/api/options', {
+    method: 'POST',
+    body: JSON.stringify({ field: field, value: value, note: note || '', by: getBoardUser() })
+  });
+  if (data) {
+    showDatasourceStatus('ok', '🌐 New option shared with team.');
+    await pullBoardState(true);
+  } else {
+    showDatasourceStatus('error', '⚠ Shared board write failed; value added locally only.');
+  }
+}
+async function boardDeleteName(ev, id) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  if (!isAdminUnlocked) { alert('Admin permission required to delete shared records!'); return; }
+  if (!confirm('Delete this record from the shared board for everyone?')) return;
+  const data = await boardFetch('/api/names', { method: 'DELETE', body: JSON.stringify({ id: id }) });
+  if (data) {
+    await pullBoardState(true);
+    showDatasourceStatus('ok', '🌐 Shared record deleted.');
+  } else {
+    showDatasourceStatus('error', '⚠ Delete failed (check ADMIN_TOKEN).');
+  }
 }
 
 async function loadData() {
@@ -702,6 +899,7 @@ async function loadData() {
     renderHistory();
     DATA_READY = true;
     if (!AUDIENCE_OVERLAY_ACTIVE) showDatasourceStatus('ok', 'Data synchronized.');
+    startBoard();
   } catch(err) {
     console.error(err);
     // Offline fallback: restore the cached product map so the form stays usable.
@@ -820,8 +1018,13 @@ async function addNewEnumPrompt(fieldKey) {
 
   pickDropdown(fieldKey, cleanVal, null);
 
-  // 🚀 Direct Sync to GitHub custom-options.json
-  await commitFileToGitHub('custom-options.json', userCustomOptions, `feat: Add new ${fieldKey} enum [${cleanVal}]`);
+  // v1.7: shared board is the primary destination (no PAT needed for teammates)
+  if (boardActive()) {
+    await boardPostOption(fieldKey, cleanVal, newItem.note || '');
+  } else {
+    // 🚀 Fallback: direct sync to GitHub custom-options.json
+    await commitFileToGitHub('custom-options.json', userCustomOptions, `feat: Add new ${fieldKey} enum [${cleanVal}]`);
+  }
 }
 
 function exportCustomJson() {
@@ -1396,12 +1599,19 @@ function storeLayer(layer) {
     adCustom: document.getElementById('ad-custom') ? document.getElementById('ad-custom').value : ''
   };
 
-  copyHistory.unshift({
+  const entry = {
+    id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
     type: layer, name: names[layer], cCol: names.campaign, gCol: names.adgroup, aCol: names.ad,
-    time: new Date().toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'}), snapshot: snapshot
-  });
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(copyHistory)); } catch(e){}
+    time: new Date().toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'}),
+    by: boardActive() ? getBoardUser() : '',
+    ts: Date.now(),
+    snapshot: snapshot
+  };
+  localHistory.unshift(entry);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(localHistory)); } catch(e){}
+  mergeHistoryViews();
   renderHistory();
+  if (boardActive()) boardPushName(entry);
 }
 
 function renderHistory(){
@@ -1410,11 +1620,11 @@ function renderHistory(){
   let html = '';
   for(let i=0; i<copyHistory.length; i++) {
     const h = copyHistory[i]; let badgeClass = h.type === 'campaign' ? 'badge-c' : (h.type === 'adgroup' ? 'badge-g' : 'badge-a');
-    html += '<div class="history-row" onclick="restoreUniversalSnapshot(' + i + ')" title="Instant rollback form state"><div><span class="history-type-badge ' + badgeClass + '">' + h.type.toUpperCase() + '</span></div><div class="history-name">' + escHtml(h.name) + '</div><div class="history-subnames-box">';
+    html += '<div class="history-row" onclick="restoreUniversalSnapshot(' + i + ')" title="Instant rollback form state"><div><span class="history-type-badge ' + badgeClass + '">' + h.type.toUpperCase() + '</span>' + (h._shared ? '<span class="board-badge" title="Shared board record">🌐 ' + escHtml(h._by || 'team') + '</span>' : '') + '</div><div class="history-name">' + escHtml(h.name) + '</div><div class="history-subnames-box">';
     if(h.cCol) html += '<div>🚀 C: ' + escHtml(h.cCol) + '</div>';
     if(h.gCol) html += '<div>📦 G: ' + escHtml(h.gCol) + '</div>';
     if(h.aCol) html += '<div>🖼️ A: ' + escHtml(h.aCol) + '</div>';
-    html += '</div><div class="history-meta"><span>🕒 ' + h.time + '</span><span class="history-actions"><button type="button" class="mini-btn" title="Copy this name" onclick="copyHistoryName(event,' + i + ')">📋 COPY</button><span style="color:var(--primary); font-weight:700;">ROLLBACK 🔁</span></span></div></div>';
+    html += '</div><div class="history-meta"><span>🕒 ' + escHtml(h.time || '') + '</span><span class="history-actions"><button type="button" class="mini-btn" title="Copy this name" onclick="copyHistoryName(event,' + i + ')">📋 COPY</button>' + (h._shared && isAdminUnlocked && h._id ? '<button type="button" class="mini-btn danger" title="Delete shared record" onclick="boardDeleteName(event,\'' + escJs(h._id) + '\')">🗑</button>' : '') + '<span style="color:var(--primary); font-weight:700;">ROLLBACK 🔁</span></span></div></div>';
   }
   el.innerHTML = html;
 }
@@ -1454,7 +1664,7 @@ function restoreUniversalSnapshot(idx) {
   switchTab(r.type); updateAllPreviews();
 }
 
-function clearHistory(){ copyHistory.length=0; try { localStorage.removeItem(STORAGE_KEY); } catch(e){} renderHistory(); }
+function clearHistory(){ localHistory.length=0; try { localStorage.removeItem(STORAGE_KEY); } catch(e){} mergeHistoryViews(); renderHistory(); updateBoardIndicators(); }
 function exportTXT(){
   if(!copyHistory.length) return; let divider = '-'.repeat(120) + '\n';
   let txt = 'Universal Clean Segment Export Map\nExported: ' + new Date().toLocaleString() + '\n' + divider + 'Ad Campaign'.padEnd(45) + ' | ' + 'Ad Group'.padEnd(45) + ' | ' + 'Ad\n' + divider;
