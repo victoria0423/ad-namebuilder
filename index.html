@@ -79,7 +79,9 @@ body.is-admin div.admin-only {display:block !important}
 .select-arrow{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted);font-size:12px}
 .dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--card);border:1.5px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.08);max-height:240px;overflow-y:auto;z-index:100;display:none}
 .dropdown.open{display:block}
-.dropdown-item{padding:9px 14px;font-size:13px;cursor:pointer;transition:background .1s;color:var(--text);border-bottom:1px dashed var(--bg)}
+.dropdown-item{padding:9px 14px;font-size:13px;cursor:pointer;transition:background .1s;color:var(--text);border-bottom:1px dashed var(--bg);position:relative}
+.dropdown-item-del{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;line-height:18px;text-align:center;border-radius:5px;background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;font-size:14px;font-weight:800;cursor:pointer}
+.dropdown-item-del:hover{background:#DC2626;color:#fff;border-color:#DC2626}
 .dropdown-item-title{font-weight:700;color:var(--text);margin-bottom:2px}
 .dropdown-item-note{font-size:11px;color:var(--muted);font-style:italic}
 .dropdown-item:hover{background:var(--primary-light)}
@@ -105,6 +107,7 @@ body.is-admin div.admin-only {display:block !important}
 .result-box-group{border-bottom:1px solid #27272A;padding-bottom:10px;margin-bottom:10px}
 .result-box-group:last-child{border-bottom:none;padding-bottom:0;margin-bottom:0}
 .result-len{font-size:10px;color:#52525B;text-align:right;margin-top:2px}
+.result-len.over{color:#FCA5A5;font-weight:700}
 .btn-primary{width:100%;padding:10px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;border:none;background:var(--primary);color:#fff;transition:background .15s;display:flex;align-items:center;justify-content:center;gap:6px}
 .btn-primary:hover{background:var(--primary-hover)}
 .btn-primary.copied{background:var(--success)}
@@ -128,6 +131,10 @@ body.is-admin div.admin-only {display:block !important}
 .board-badge{display:inline-block;margin-left:6px;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;background:#E0F2FE;color:#0369A1;border:1px solid #BAE6FD;vertical-align:middle}
 .board-chip{display:inline-block;margin-left:10px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35)}
 .board-chip.on{background:#10B981;color:#fff;border-color:#10B981}
+.board-sync-btn{display:none;margin-left:6px;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);color:#fff;cursor:pointer}
+.board-sync-btn.on{display:inline-block}
+.board-sync-btn:hover{background:rgba(255,255,255,.4)}
+.history-export-row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
 .user-chip{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);color:#fff;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600}
 .user-chip .user-change{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit}
 .user-chip .user-change:hover{background:rgba(255,255,255,.38)}
@@ -200,7 +207,7 @@ body.is-admin div.admin-only {display:block !important}
       <div class="header-icon">📋</div>
       <div>
         <div class="header-title">Ad Namebuilder</div>
-        <div class="header-sub">v1.8 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]<span id="board-indicator" class="board-chip">Board: checking...</span></div>
+        <div class="header-sub">v1.9 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]<span id="board-indicator" class="board-chip">Board: checking...</span><span id="board-sync-btn" class="board-sync-btn" onclick="boardSyncNow()" title="Sync with shared board">[SYNC]</span></div>
       </div>
     </div>
 
@@ -395,6 +402,10 @@ body.is-admin div.admin-only {display:block !important}
 
         <div id="history-table-container"></div>
         <div class="history-pager" id="history-pager"></div>
+        <div class="history-export-row">
+          <button type="button" class="btn-secondary" onclick="exportTXT(getFilteredHistoryRows())" style="width:auto;padding:7px 14px;font-size:11px">📄 Export TXT (filtered)</button>
+          <button type="button" class="btn-secondary" onclick="exportCSV(getFilteredHistoryRows())" style="width:auto;padding:7px 14px;font-size:11px">📊 Export CSV (filtered)</button>
+        </div>
       </div>
     </div>
 
@@ -516,6 +527,7 @@ let historyFilterLevel = 'all';
 let historyQuery = '';
 let historyPage = 1;
 const HISTORY_PAGE_SIZE = 50;
+const NAME_MAX_LEN = { campaign: 255, adgroup: 255, ad: 255 };
 
 const FUNNEL_GOAL_MAP = {'awareness':['impression','reach'],'consideration':['click','view','pageview','signup','atc','checkout','engagement','dpv','follow'],'conversion':['sales']};
 
@@ -949,9 +961,19 @@ async function startBoard() {
   await loadBoardConfig();
   if (!boardActive()) return;
   await pullBoardState(true);
-  const ms = Math.max(10000, Number(BOARD_CONFIG.refreshMs) || 60000);
+  // v1.9: poll every 20-30s (was 60s) so teammates see new names/options sooner.
+  const ms = Math.min(30000, Math.max(10000, Number(BOARD_CONFIG.refreshMs) || 20000));
   if (BOARD_TIMER) clearInterval(BOARD_TIMER);
   BOARD_TIMER = setInterval(function() { pullBoardState(true); }, ms);
+}
+async function boardSyncNow() {
+  if (!boardActive()) return;
+  const btn = document.getElementById('board-sync-btn');
+  if (btn) btn.textContent = '[SYNCING]';
+  showDatasourceStatus('loading', 'Syncing with shared board...');
+  const ok = await pullBoardState(false);
+  if (btn) btn.textContent = '[SYNC]';
+  if (ok) showDatasourceStatus('ok', '🌐 Synced with team board.');
 }
 function updateBoardIndicators() {
   const ind = document.getElementById('board-indicator');
@@ -959,6 +981,8 @@ function updateBoardIndicators() {
     if (boardActive()) { ind.textContent = '🌐 Shared Board ON'; ind.classList.add('on'); }
     else { ind.textContent = '💻 Local only'; ind.classList.remove('on'); }
   }
+  const syncBtn = document.getElementById('board-sync-btn');
+  if (syncBtn) syncBtn.classList.toggle('on', boardActive());
   const hi = document.getElementById('board-hist-info');
   if (hi) {
     hi.textContent = boardActive() ? ('🌐 ' + (BOARD_NAMES || []).length + ' shared · ' + (localHistory || []).length + ' local') : '';
@@ -984,6 +1008,36 @@ async function boardPostOption(field, value, note) {
   } else {
     showDatasourceStatus('error', '⚠ Shared board write failed; value added locally only.');
   }
+}
+async function boardDeleteOption(ev, field, value) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  if (!isAdminUnlocked || !boardActive()) return;
+  if (!confirm('Delete shared option "' + value + '" from [' + (FIELD_LABELS[field] || field) + '] for everyone?')) return;
+  const data = await boardFetch('/api/options', {
+    method: 'DELETE',
+    body: JSON.stringify({ field: field, value: value })
+  });
+  if (!data) {
+    showDatasourceStatus('error', '⚠ Delete option failed (check ADMIN_TOKEN).');
+    return;
+  }
+  [OPTIONS[field], userCustomOptions[field]].forEach(function(arr) {
+    if (!Array.isArray(arr)) return;
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const v = (typeof arr[i] === 'object') ? arr[i].value : arr[i];
+      if (v === value) arr.splice(i, 1);
+    }
+  });
+  try { localStorage.setItem(LOCAL_CUSTOM_KEY, JSON.stringify(userCustomOptions)); } catch(e){}
+  if (sel[field] === value) {
+    delete sel[field];
+    const inp = document.getElementById('search-' + field);
+    if (inp) { inp.value = ''; inp.classList.remove('has-value'); }
+    updateAllPreviews();
+  }
+  await pullBoardState(true);
+  if (document.getElementById('drop-' + field)) buildDropdown(field);
+  showDatasourceStatus('ok', '🌐 Shared option deleted.');
 }
 async function boardDeleteName(ev, id) {
   if (ev) { ev.stopPropagation(); ev.preventDefault(); }
@@ -1153,7 +1207,8 @@ async function addNewEnumPrompt(fieldKey) {
   const val = prompt(`Add new custom option to [${label}]:`);
   if (!val || !val.trim()) return;
 
-  const cleanVal = val.trim().toLowerCase();
+  // v1.9: enum values feed join('_') across layers, so '_' must not survive.
+  const cleanVal = val.trim().toLowerCase().replace(/_/g, '-');
   let newItem = { value: cleanVal };
 
   if (!NO_NOTE_FIELDS.includes(fieldKey)) {
@@ -1559,20 +1614,24 @@ function getFieldRuntimeOptions(field) {
   return OPTIONS[field] || [];
 }
 
+function buildDropdownItemHTML(field, o) {
+  const isObj = (typeof o === 'object');
+  const val = isObj ? o.value : o;
+  const labelText = isObj && o.label ? ' (' + escHtml(o.label) + ')' : '';
+  const noteText = (isObj && o.note && !NO_NOTE_FIELDS.includes(field)) ? '<div class="dropdown-item-note">💡 ' + escHtml(o.note) + '</div>' : '';
+  const isCustom = (userCustomOptions[field] || []).some(function(i) {
+    return (typeof i === 'object' ? i.value : i) === val;
+  });
+  const delBtn = (isAdminUnlocked && boardActive() && isCustom && (ALLOW_NEW_ENUM_FIELDS.includes(field) || ADMIN_ONLY_ADD_ENUM_FIELDS.includes(field)))
+    ? '<span class="dropdown-item-del" title="Delete shared option" onmousedown="boardDeleteOption(event,\'' + escJs(field) + '\',\'' + escJs(val) + '\')">&times;</span>'
+    : '';
+  return '<div class="dropdown-item' + (sel[field] === val ? ' selected' : '') + '" data-val="' + escAttr(val) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(val) + '\', event)"><div class="dropdown-item-title">' + escHtml(val) + labelText + '</div>' + noteText + delBtn + '</div>';
+}
 function buildDropdown(field) {
   const drop = document.getElementById('drop-' + field); if (!drop) return;
   const opts = getFieldRuntimeOptions(field);
   let html = '';
-  for(let i=0; i<opts.length; i++) {
-    const o = opts[i];
-    if(typeof o === 'object') {
-      let labelText = o.label ? ' (' + escHtml(o.label) + ')' : '';
-      let noteText = (o.note && !NO_NOTE_FIELDS.includes(field)) ? '<div class="dropdown-item-note">💡 ' + escHtml(o.note) + '</div>' : '';
-      html += '<div class="dropdown-item' + (sel[field]===o.value ? ' selected' : '') + '" data-val="' + escAttr(o.value) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o.value) + '\', event)"><div class="dropdown-item-title">' + escHtml(o.value) + labelText + '</div>' + noteText + '</div>';
-    } else {
-      html += '<div class="dropdown-item' + (sel[field]===o ? ' selected' : '') + '" data-val="' + escAttr(o) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o) + '\', event)"><div class="dropdown-item-title">' + escHtml(o) + '</div></div>';
-    }
-  }
+  for(let i=0; i<opts.length; i++) html += buildDropdownItemHTML(field, opts[i]);
   drop.innerHTML = html;
 }
 
@@ -1586,18 +1645,8 @@ function filterDropdown(field, q) {
     const targetStr = (typeof o === 'object') ? (o.value + ' ' + (o.label||'') + ' ' + (o.note||'')) : o;
     return targetStr.toLowerCase().includes(q.toLowerCase());
   });
-  
   let html = '';
-  for(let i=0; i<filtered.length; i++) {
-    const o = filtered[i];
-    if(typeof o === 'object') {
-      let labelText = o.label ? ' (' + escHtml(o.label) + ')' : '';
-      let noteText = (o.note && !NO_NOTE_FIELDS.includes(field)) ? '<div class="dropdown-item-note">💡 ' + escHtml(o.note) + '</div>' : '';
-      html += '<div class="dropdown-item' + (sel[field]===o.value ? ' selected' : '') + '" data-val="' + escAttr(o.value) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o.value) + '\', event)"><div class="dropdown-item-title">' + escHtml(o.value) + labelText + '</div>' + noteText + '</div>';
-    } else {
-      html += '<div class="dropdown-item' + (sel[field]===o ? ' selected' : '') + '" data-val="' + escAttr(o) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(o) + '\', event)"><div class="dropdown-item-title">' + escHtml(o) + '</div></div>';
-    }
-  }
+  for(let i=0; i<filtered.length; i++) html += buildDropdownItemHTML(field, filtered[i]);
   drop.innerHTML = html || '<div class="dropdown-item no-match">No results found</div>';
 }
 
@@ -1722,20 +1771,25 @@ function compileNames() {
   return { campaign: cName, adgroup: gName, ad: aName };
 }
 
+function lenHtml(n, layer) {
+  const max = NAME_MAX_LEN[layer] || 255;
+  const over = n.length > max;
+  return '<div class="result-len' + (over ? ' over' : '') + '">' + n.length + ' chars' + (over ? ' · over ' + max + ' limit' : '') + '</div>';
+}
 function updateAllPreviews() {
   const names = compileNames();
   const warEl = document.getElementById('validation-warning'); if(warEl) warEl.classList.remove('show');
 
   const cEl = document.getElementById('preview-campaign');
-  if (names.campaign) { cEl.innerHTML = escHtml(names.campaign) + '<div class="result-len">' + names.campaign.length + ' chars</div>'; }
+  if (names.campaign) { cEl.innerHTML = escHtml(names.campaign) + lenHtml(names.campaign, 'campaign'); }
   else { cEl.innerHTML = '<span class="seg-empty">Awaiting Ad Campaign fields...</span>'; }
 
   const gEl = document.getElementById('preview-adgroup');
-  if (names.adgroup) { gEl.innerHTML = escHtml(names.adgroup) + '<div class="result-len">' + names.adgroup.length + ' chars</div>'; }
+  if (names.adgroup) { gEl.innerHTML = escHtml(names.adgroup) + lenHtml(names.adgroup, 'adgroup'); }
   else { gEl.innerHTML = '<span class="seg-empty">Awaiting Ad Group fields...</span>'; }
 
   const aEl = document.getElementById('preview-ad');
-  if (names.ad) { aEl.innerHTML = escHtml(names.ad) + '<div class="result-len">' + names.ad.length + ' chars</div>'; }
+  if (names.ad) { aEl.innerHTML = escHtml(names.ad) + lenHtml(names.ad, 'ad'); }
   else { aEl.innerHTML = '<span class="seg-empty">Awaiting Ad fields...</span>'; }
 }
 
@@ -1753,6 +1807,17 @@ function storeLayer(layer) {
     const warEl = document.getElementById('validation-warning'); if(warEl) { warEl.textContent = check.msg; warEl.classList.add('show'); } return;
   }
   const names = compileNames();
+  // v1.9: length guard (Google Ads 255-char limit) + duplicate warning
+  const maxLen = NAME_MAX_LEN[layer] || 255;
+  if (names[layer].length > maxLen) {
+    const warEl = document.getElementById('validation-warning');
+    if (warEl) { warEl.textContent = 'This ' + layer.toUpperCase() + ' name is ' + names[layer].length + ' chars (limit ' + maxLen + '). Please shorten it before saving.'; warEl.classList.add('show'); }
+    return;
+  }
+  const dup = copyHistory.find(function(h) { return h.type === layer && h.name === names[layer]; });
+  if (dup) {
+    if (!confirm('A ' + layer.toUpperCase() + ' with this exact name already exists (by ' + getHistoryAuthor(dup) + '). Save a duplicate anyway?')) return;
+  }
   const snapshot = {
     sel: JSON.parse(JSON.stringify(sel)),
     custom: document.getElementById('custom-input') ? document.getElementById('custom-input').value : '',
@@ -1817,13 +1882,9 @@ function updateHistoryCount(pulse) {
   const sum = document.getElementById('history-summary');
   if (sum) sum.textContent = 'Mine: ' + mine + ' · All records: ' + copyHistory.length + ' (click a row to roll back)';
 }
-function renderHistory(){
-  const el = document.getElementById('history-table-container');
-  if(!el) return;
-  updateHistoryCount(false);
-  updateAuthorFilterOptions();
+function getFilteredHistoryRows() {
   const q = (historyQuery || '').toLowerCase().trim();
-  const rows = copyHistory.filter(function(h) {
+  return copyHistory.filter(function(h) {
     const a = getHistoryAuthor(h);
     if (historyFilterAuthor === 'mine' && a !== BOARD_USER) return false;
     if (historyFilterAuthor !== 'mine' && historyFilterAuthor !== 'all' && a !== historyFilterAuthor) return false;
@@ -1834,6 +1895,13 @@ function renderHistory(){
     }
     return true;
   });
+}
+function renderHistory(){
+  const el = document.getElementById('history-table-container');
+  if(!el) return;
+  updateHistoryCount(false);
+  updateAuthorFilterOptions();
+  const rows = getFilteredHistoryRows();
   const totalPages = Math.max(1, Math.ceil(rows.length / HISTORY_PAGE_SIZE));
   if (historyPage > totalPages) historyPage = totalPages;
   if (historyPage < 1) historyPage = 1;
@@ -1908,15 +1976,19 @@ function restoreUniversalSnapshot(idx) {
 }
 
 function clearHistory(){ localHistory.length=0; try { localStorage.removeItem(STORAGE_KEY); } catch(e){} mergeHistoryViews(); renderHistory(); updateBoardIndicators(); }
-function exportTXT(){
-  if(!copyHistory.length) return; let divider = '-'.repeat(120) + '\n';
-  let txt = 'Universal Clean Segment Export Map\nExported: ' + new Date().toLocaleString() + '\n' + divider + 'Ad Campaign'.padEnd(45) + ' | ' + 'Ad Group'.padEnd(45) + ' | ' + 'Ad\n' + divider;
-  copyHistory.forEach(h => { txt += (h.cCol || '-').padEnd(45) + ' | ' + (h.gCol || '-').padEnd(45) + ' | ' + (h.aCol || '-') + '\n'; });
+function exportTXT(rows){
+  const list = Array.isArray(rows) ? rows : copyHistory;
+  if(!list.length) return;
+  let divider = '-'.repeat(140) + '\n';
+  let txt = 'Universal Clean Segment Export Map\nExported: ' + new Date().toLocaleString() + '\n' + divider + 'Author'.padEnd(18) + ' | ' + 'Ad Campaign'.padEnd(45) + ' | ' + 'Ad Group'.padEnd(45) + ' | ' + 'Ad\n' + divider;
+  list.forEach(h => { txt += getHistoryAuthor(h).padEnd(18) + ' | ' + (h.cCol || '-').padEnd(45) + ' | ' + (h.gCol || '-').padEnd(45) + ' | ' + (h.aCol || '-') + '\n'; });
   dlBlob(txt, 'ad-structure-matrix-' + fmt() + '.txt', 'text/plain;charset=utf-8');
 }
-function exportCSV(){
-  if(!copyHistory.length) return;
-  dlBlob('\ufeff' + [['Log Time', 'Stored Type', 'Ad Campaign', 'Ad Group', 'Ad'], ...copyHistory.map(h => [h.time, h.type.toUpperCase(), h.cCol || '', h.gCol || '', h.aCol || ''])].map(r => r.map(c => '"' + c + '"').join(',')).join('\n'), 'ad-structure-matrix-' + fmt() + '.csv', 'text/csv;charset=utf-8');
+function exportCSV(rows){
+  const list = Array.isArray(rows) ? rows : copyHistory;
+  if(!list.length) return;
+  const csvCell = function(c){ return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; };
+  dlBlob('\ufeff' + [['Log Time', 'Stored Type', 'Author', 'Ad Campaign', 'Ad Group', 'Ad'], ...list.map(h => [h.time, (h.type || '').toUpperCase(), getHistoryAuthor(h), h.cCol || '', h.gCol || '', h.aCol || ''])].map(r => r.map(csvCell).join(',')).join('\n'), 'ad-structure-matrix-' + fmt() + '.csv', 'text/csv;charset=utf-8');
 }
 function dlBlob(content,filename,type){const u=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u)}
 function fmt(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')}
