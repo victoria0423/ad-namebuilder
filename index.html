@@ -207,7 +207,7 @@ body.is-admin div.admin-only {display:block !important}
       <div class="header-icon">📋</div>
       <div>
         <div class="header-title">Ad Namebuilder</div>
-        <div class="header-sub">v1.9 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]<span id="board-indicator" class="board-chip">Board: checking...</span><span id="board-sync-btn" class="board-sync-btn" onclick="boardSyncNow()" title="Sync with shared board">[SYNC]</span></div>
+        <div class="header-sub">v1.11 &middot; product-code-map.json [<span id="map-last-modified">Checking...</span>]<span id="board-indicator" class="board-chip">Board: checking...</span><span id="board-sync-btn" class="board-sync-btn" onclick="boardSyncNow()" title="Sync with shared board">[SYNC]</span></div>
       </div>
     </div>
 
@@ -485,7 +485,7 @@ const ADMIN_ONLY_ADD_ENUM_FIELDS = ['landing-page'];
 const NO_NOTE_FIELDS = ['creative-channel', 'ksp'];
 
 const FIELD_TYPES = {
-  "market": "dropdown", "product-type": "dropdown", "product-code": "dropdown",
+  "market": "tag", "product-type": "dropdown", "product-code": "dropdown",
   "media-funnel": "tag", "ad-product": "tag", "bidding-goal": "tag", "url": "tag", "custom": "custom",
   "audience-category": "dropdown", "audience-tag": "dropdown", "data-source": "dropdown", 
   "data-source-detail": "dropdown", "data-window": "dropdown", "ag-custom": "custom",
@@ -497,6 +497,8 @@ const FIELD_TYPES = {
 };
 
 let FIELD_LABELS = {
+  // v1.10: product-code has no column in data.json, so it previously rendered the raw key "product-code"
+  "product-code": "PRODUCT CODE",
   "audience-category": "Audience Category", "audience-tag": "Audience Tag",
   "data-source": "Data Source", "data-source-detail": "Data Source Detail",
   "data-window": "Data Window", "ag-custom": "Custom",
@@ -765,7 +767,7 @@ function boardApi(path) {
 function boardHeaders(extra) {
   const h = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
   if (BOARD_CONFIG && BOARD_CONFIG.token) h['X-Board-Token'] = BOARD_CONFIG.token;
-  if (BOARD_CONFIG && BOARD_CONFIG.adminToken) h['X-Admin-Token'] = BOARD_CONFIG.adminToken;
+  if (isAdminUnlocked && BOARD_CONFIG && BOARD_CONFIG.adminToken) h['X-Admin-Token'] = BOARD_CONFIG.adminToken;
   return h;
 }
 /* ===== NAME GATE (v1.8) =====
@@ -1009,16 +1011,31 @@ async function boardPostOption(field, value, note) {
     showDatasourceStatus('error', '⚠ Shared board write failed; value added locally only.');
   }
 }
+// v1.11: option author can delete their own shared option without admin permission.
+function getSharedOptionAuthor(field, value) {
+  const arr = (BOARD_OPTIONS && BOARD_OPTIONS[field]) || [];
+  const target = arr.find(function(i) {
+    return i && String(i.value).trim().toLowerCase() === String(value).trim().toLowerCase();
+  });
+  return (target && target.by) ? String(target.by).trim() : '';
+}
 async function boardDeleteOption(ev, field, value) {
   if (ev) { ev.stopPropagation(); ev.preventDefault(); }
-  if (!isAdminUnlocked || !boardActive()) return;
-  if (!confirm('Delete shared option "' + value + '" from [' + (FIELD_LABELS[field] || field) + '] for everyone?')) return;
+  if (!boardActive()) return;
+  const owner = getSharedOptionAuthor(field, value);
+  const isOwner = !!(owner && getBoardUser() && owner.toLowerCase() === getBoardUser().toLowerCase());
+  if (!isAdminUnlocked && !isOwner) {
+    alert('You can only delete options you added yourself (or ask an admin).');
+    return;
+  }
+  const scope = (isOwner && !isAdminUnlocked) ? 'your own shared option' : 'shared option';
+  if (!confirm('Delete ' + scope + ' "' + value + '" from [' + (FIELD_LABELS[field] || field) + '] for everyone?')) return;
   const data = await boardFetch('/api/options', {
     method: 'DELETE',
-    body: JSON.stringify({ field: field, value: value })
+    body: JSON.stringify({ field: field, value: value, by: owner || getBoardUser() })
   });
   if (!data) {
-    showDatasourceStatus('error', '⚠ Delete option failed (check ADMIN_TOKEN).');
+    showDatasourceStatus('error', '⚠ Delete option failed (only the author or admin can delete it).');
     return;
   }
   [OPTIONS[field], userCustomOptions[field]].forEach(function(arr) {
@@ -1174,7 +1191,8 @@ function renderFieldHTML(f) {
   const allowAdminNew = ADMIN_ONLY_ADD_ENUM_FIELDS.includes(f);
 
   if (ft === 'dropdown') {
-    const isFullWidth = (f === 'product-code' || f === 'audience-tag' || f === 'data-source-detail' || f === 'landing-page' || f === 'creative-product');
+    // v1.10 layout: product-code shares a row with product-type; creative-product shares a row with creative-product-type
+    const isFullWidth = (f === 'audience-tag' || f === 'data-source-detail' || f === 'landing-page');
     
     let addBtnHTML = '';
     if (allowPublicNew) {
@@ -1186,7 +1204,9 @@ function renderFieldHTML(f) {
     return '<div class="field ' + (isFullWidth ? 'field-full' : '') + '"><div class="field-label"><div class="field-label-left"><span class="req">*</span> ' + escHtml(label) + '</div>' + addBtnHTML + '</div><div class="select-wrap" id="wrap-' + f + '"><input class="select-search" id="search-' + f + '" placeholder="Search ' + escHtml(label) + '..." autocomplete="off" onfocus="openDropdown(\'' + f + '\')" oninput="filterDropdown(\'' + f + '\',this.value)" onblur="blurDropdown(\'' + f + '\')"><span class="select-arrow">&#9662;</span><div class="dropdown" id="drop-' + f + '"></div></div></div>';
   } else if (ft === 'tag') {
     const opts = OPTIONS[f] || [];
-    return '<div class="field"><div class="field-label"><div class="field-label-left"><span class="req">*</span> ' + escHtml(label) + '</div></div><div class="tag-wrap" id="tags-' + f + '">' + renderTagOptions(f, opts) + '</div></div>';
+    // v1.10 layout: Market is a click-to-select tag field on its own full row (same UI pattern as URL)
+    const isFullWidth = (f === 'market');
+    return '<div class="field' + (isFullWidth ? ' field-full' : '') + '"><div class="field-label"><div class="field-label-left"><span class="req">*</span> ' + escHtml(label) + '</div></div><div class="tag-wrap" id="tags-' + f + '">' + renderTagOptions(f, opts) + '</div></div>';
   } else if (f === 'custom') {
     return '<div class="field field-full"><div class="field-label">Custom<span class="optional">Optional</span></div><div class="custom-input-wrap"><input type="text" class="custom-input" id="custom-input" placeholder="Auto-lowercase; spaces &amp; % allowed." oninput="handleCustomInput(this)" maxlength="50"></div><div class="custom-help"><div class="custom-help-header">💡 Auto-Fill Custom Recommendations</div><div class="custom-help-body" id="help-body" style="display:block;"><div class="help-group"><div class="help-group-title">Search Ad Tags</div><div class="help-tags">' + ['dsa','dsa-brand','dsa-product','dsa-generic','brand','product','generic','competitor'].map(v => '<span class="help-tag" onclick="pickCustom(\''+v+'\')">'+v+'</span>').join('') + '</div></div><div class="help-group" style="margin-top:10px;"><div class="help-group-title">Pmax Ad Tags</div><div class="help-tags">' + ['brand-feed','brand-asset','nonbrand-feed','nonbrand-asset','brand-all','nonbrand-all'].map(v => '<span class="help-tag" onclick="pickCustom(\''+v+'\')">'+v+'</span>').join('') + '</div></div></div></div></div>';
   } else if (f === 'ag-custom') {
@@ -1503,8 +1523,14 @@ function exportDataJsonWithAudience() {
 }
 
 function renderAllFields() {
+  // v1.10 layout:
+  // Campaign: Market = full-width click-to-select tags (URL style); Product Type + Product Code on one row.
   let cHtml = '<div class="fields-grid">';
-  for (const f of CAMPAIGN_WHITELIST) { if (f === 'market') cHtml += '<div class="field-compact">'; cHtml += renderFieldHTML(f); if (f === 'product-type') cHtml += '</div>'; }
+  for (const f of CAMPAIGN_WHITELIST) {
+    if (f === 'product-type') cHtml += '<div class="field-compact">';
+    cHtml += renderFieldHTML(f);
+    if (f === 'product-code') cHtml += '</div>';
+  }
   cHtml += '</div>';
   document.getElementById('fields-container-campaign').innerHTML = cHtml;
 
@@ -1513,8 +1539,13 @@ function renderAllFields() {
   gHtml += '</div>';
   document.getElementById('fields-container-adgroup').innerHTML = gHtml;
 
+  // Ad: Creative Product Type + Creative Product on one row.
   let aHtml = '<div class="fields-grid">';
-  for (const f of AD_WHITELIST) { aHtml += renderFieldHTML(f); }
+  for (const f of AD_WHITELIST) {
+    if (f === 'creative-product-type') aHtml += '<div class="field-compact">';
+    aHtml += renderFieldHTML(f);
+    if (f === 'creative-product') aHtml += '</div>';
+  }
   aHtml += '</div>';
   document.getElementById('fields-container-ad').innerHTML = aHtml;
 
@@ -1622,8 +1653,12 @@ function buildDropdownItemHTML(field, o) {
   const isCustom = (userCustomOptions[field] || []).some(function(i) {
     return (typeof i === 'object' ? i.value : i) === val;
   });
-  const delBtn = (isAdminUnlocked && boardActive() && isCustom && (ALLOW_NEW_ENUM_FIELDS.includes(field) || ADMIN_ONLY_ADD_ENUM_FIELDS.includes(field)))
-    ? '<span class="dropdown-item-del" title="Delete shared option" onmousedown="boardDeleteOption(event,\'' + escJs(field) + '\',\'' + escJs(val) + '\')">&times;</span>'
+  // v1.11: show × to the option's author (no admin needed) as well as unlocked admins
+  const sharedOwner = getSharedOptionAuthor(field, val);
+  const isOwner = !!(sharedOwner && getBoardUser() && sharedOwner.toLowerCase() === getBoardUser().toLowerCase());
+  const delTitle = (isOwner && !isAdminUnlocked) ? 'Delete your own option' : 'Delete shared option';
+  const delBtn = (boardActive() && isCustom && (ALLOW_NEW_ENUM_FIELDS.includes(field) || ADMIN_ONLY_ADD_ENUM_FIELDS.includes(field)) && (isAdminUnlocked || isOwner))
+    ? '<span class="dropdown-item-del" title="' + delTitle + '" onmousedown="boardDeleteOption(event,\'' + escJs(field) + '\',\'' + escJs(val) + '\')">&times;</span>'
     : '';
   return '<div class="dropdown-item' + (sel[field] === val ? ' selected' : '') + '" data-val="' + escAttr(val) + '" onmousedown="pickDropdown(\'' + field + '\', \'' + escJs(val) + '\', event)"><div class="dropdown-item-title">' + escHtml(val) + labelText + '</div>' + noteText + delBtn + '</div>';
 }
