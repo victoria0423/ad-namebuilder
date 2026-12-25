@@ -764,7 +764,11 @@ function isValidBoardName(name) {
   const v = name.trim();
   if (!v || v.length > 60) return false;
   if (!/^[A-Za-z0-9 ._-]+$/.test(v)) return false;
-  return /[A-Za-z0-9]/.test(v);
+  if (!/[A-Za-z0-9]/.test(v)) return false;
+  // v1.7 stored 'anonymous' when the name prompt was cancelled/left blank;
+  // treat legacy placeholders as "not yet set" so the v1.8 gate still appears.
+  if (['anonymous', 'unknown', 'undefined', 'null'].indexOf(v.toLowerCase()) !== -1) return false;
+  return true;
 }
 function updateUserChip() {
   const el = document.getElementById('user-chip-name');
